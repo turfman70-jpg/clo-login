@@ -2,6 +2,7 @@
 // 클로 프로 '데이터 관리' 메뉴용 읽기 길 (사장님 2026-12-11 "데이터 관리 메뉴 지금 만들어 놔") — 클로컴퍼니관리자만 · 읽기만
 //   GET /api/auth/logins?limit=50&before=<id>   로그인 기록(최근 순 · 쪽 나누기: 다음 쪽은 받은 마지막 id 를 before 로)
 //   GET /api/auth/accounts                       계정 목록 (비밀번호 · 해시 · 토큰은 내보내지 않음)
+// 로그인 기록 보관 = 영구 (사장님 2026-12-11 "그렇게 해") — auth_login_log 를 지우는 자동 동작을 만들지 않는다
 // src/auth/index.js attach 안에서 붙임 (authenticate 가 req.user 를 채운 다음)
 
 module.exports = function 데이터길(app, db, ROLES) {
