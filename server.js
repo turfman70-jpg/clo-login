@@ -12,8 +12,15 @@ const db = open();
 const app = express();
 app.disable('x-powered-by');
 // CLO_TRUST_PROXY: 숫자(프록시 단수) 또는 'loopback' 같은 글자(세션 D: 스텝이 같은 PC에서 넘겨 줄 때)
-const 프록시값 = process.env.CLO_TRUST_PROXY || (process.env.PORT ? '1' : '');
-const 믿는프록시 = /^\d+$/.test(프록시값) ? Number(프록시값) : 프록시값;
+// 이상한 값(예: 다른 칸에 넣을 글자)이 들어와도 서버가 죽지 않게: 못 쓰는 값이면 무시하고 기본값(웹 2 · PC 없음)으로 (2026-12-11)
+const 기본프록시 = process.env.PORT ? 2 : 0;
+const 프록시값 = String(process.env.CLO_TRUST_PROXY || '').trim();
+let 믿는프록시 = 기본프록시;
+if (/^\d{1,2}$/.test(프록시값)) 믿는프록시 = Number(프록시값);
+else if (프록시값) {
+  try { express().set('trust proxy', 프록시값); 믿는프록시 = 프록시값; }
+  catch { console.error('[클로 로그인] CLO_TRUST_PROXY 값을 쓸 수 없어 무시해요(값은 기록 안 함)'); }
+}
 if (믿는프록시) app.set('trust proxy', 믿는프록시);
 app.use(express.json({ limit: '100kb' }));
 app.use((req, res, next) => { res.set('Cache-Control', 'no-store'); res.set('X-Frame-Options', 'DENY'); next(); });
