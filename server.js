@@ -34,23 +34,13 @@ app.get('/', (req, res) => res.type('text').send('클로 로그인 서버입니�
 
 auth.attach(app, db);
 
-// 사장님 계정 (사장님 결정 2026-12-11 "10001 — 모든 관리자 로그인 내 아이디"): 아이디 10001 · 역할 클로컴퍼니관리자.
-// 없을 때만 만듦 · 처음 비밀번호 = 본사 관리자(admin)와 같은 값(해시를 그대로 복사, 값은 어디에도 안 남김) · 사장님이 들어가서 바꿀 수 있음.
-const 사장님아이디 = process.env.CLO_OWNER_ID || '10001';
-(function 사장님계정() {
-  if (db.prepare('SELECT 1 FROM auth_users WHERE login_id = ?').get(사장님아이디)) return;
-  const admin = db.prepare("SELECT password_hash FROM auth_users WHERE login_id = 'admin' AND active = 1").get();
-  if (!admin) { console.error(`[클로 로그인] admin 계정이 없어 사장님 계정 ${사장님아이디} 을 만들지 못했어요`); return; }
-  db.prepare('INSERT INTO auth_users (login_id, password_hash, display_name, role, must_change_pw) VALUES (?, ?, ?, ?, 0)')
-    .run(사장님아이디, admin.password_hash, '사장님', auth.ROLES.CLO);
-  console.log(`[클로 로그인] 사장님 계정 ${사장님아이디} 을 만들었어요(비밀번호 = admin 과 같음)`);
-})();
+const 사장님아이디 = process.env.CLO_OWNER_ID || '10001'; // 계정은 src/auth (ensureClo) 가 만듦
 
 // Render 화면에 넣은 비밀번호를 켤 때마다 그대로 맞춤 (2026-12-11 · 사장님이 넣은 값으로 들어가게, 잠금도 풂)
-//   STEP_ADMIN_PASSWORD → admin · 사장님(10001) / STEP_CLO_PASSWORD → clo. 값은 기록 · 화면 어디에도 안 남기고 상태만 /api/health 에.
+//   STEP_ADMIN_PASSWORD → 사장님(10001). 값은 기록 · 화면 어디에도 안 남기고 상태만 /api/health 에.
 (function 환경비밀번호맞추기() {
   const pwLib = require('./src/auth/password');
-  const 맞출것 = [['admin', 'STEP_ADMIN_PASSWORD'], [사장님아이디, 'STEP_ADMIN_PASSWORD'], ['clo', 'STEP_CLO_PASSWORD']];
+  const 맞출것 = [[사장님아이디, 'STEP_ADMIN_PASSWORD']];
   for (const [아이디, 이름] of 맞출것) {
     const raw = process.env[이름];
     if (!raw) { 환경상태[아이디] = '환경값 없음'; continue; }

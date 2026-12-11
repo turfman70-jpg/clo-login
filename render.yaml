@@ -13,9 +13,7 @@ services:
     region: singapore
     healthCheckPath: /api/health
     envVars:
-      - key: STEP_CLO_PASSWORD     # 클로 컴퍼니 관리자(clo) 비밀번호 — Render 가 만들어 줌, 사장님은 Render 화면 Environment 에서 보고 씀
-        generateValue: true
-      - key: STEP_ADMIN_PASSWORD   # 본사 관리자(admin) 비밀번호 — 위와 같이
+      - key: STEP_ADMIN_PASSWORD   # 사장님(10001) 비밀번호 — 사장님이 Render 화면 Environment 에서 넣음
         generateValue: true
       - key: STEP_TOKEN_SECRET     # 토큰 서명 열쇠
         generateValue: true

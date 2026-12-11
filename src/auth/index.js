@@ -89,9 +89,18 @@ function ensureFirst(db, { role, login, display, envName, fileName, label }) {
   ].join('\r\n'), { encoding: 'utf8', mode: 0o600 });
   console.log(`[auth] ${label} 계정 ${login} 을 만들었습니다. 처음 비밀번호는 ${out} 에 있습니다. 로그인 후 바꾸고 파일을 지우세요.`);
 }
-const ensureAdmin = (db) => ensureFirst(db, { role: ROLES.ADMIN, login: 'admin', display: '본사 관리자', envName: 'STEP_ADMIN_PASSWORD', fileName: '초기관리자', label: '본사 관리자' });
 // 서비스 운영사 '클로 컴퍼니' 관리자 (2026-12-09 사장님) — 마이설계 관리자 창 · 모든 법인대리점 관리
-const ensureClo = (db) => ensureFirst(db, { role: ROLES.CLO, login: 'clo', display: '클로 컴퍼니 관리자', envName: 'STEP_CLO_PASSWORD', fileName: '초기클로컴퍼니관리자', label: '클로 컴퍼니 관리자' });
+// 사장님 결정 2026-12-11: 사장님 관리자 아이디는 10001 하나. 세션이 만든 clo · admin 자동 계정은 없앰. 비밀번호 = 환경변수 STEP_ADMIN_PASSWORD(Render 화면)
+const OWNER_ID = process.env.CLO_OWNER_ID || '10001';
+const ensureClo = (db) => ensureFirst(db, { role: ROLES.CLO, login: OWNER_ID, display: '사장님', envName: 'STEP_ADMIN_PASSWORD', fileName: '초기사장님', label: '사장님(클로 컴퍼니 관리자)' });
+function removeSessionMadeAccounts(db) {
+  const ids = db.prepare("SELECT id FROM auth_users WHERE login_id IN ('clo', 'admin')").all().map((r) => r.id);
+  for (const id of ids) {
+    for (const t of ['auth_sessions', 'auth_devices', 'auth_social', 'auth_passkeys']) { try { db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(id); } catch { /* 표 없음 */ } }
+    db.prepare('DELETE FROM auth_users WHERE id = ?').run(id);
+  }
+  if (ids.length) console.log(`[auth] 세션이 만든 계정 clo · admin ${ids.length}개를 지웠습니다 (사장님 2026-12-11)`);
+}
 
 // 예전 DB의 auth_users 역할 검사(CHECK)가 schema.sql 과 다르면(클로컴퍼니관리자 · 총무 등 새 역할) 표를 같은 모양으로 다시 만든다 (자료 · 연결은 그대로)
 // 12-09 잠깐 쓴 옛 이름 '클로관리자'가 있으면 새 이름으로 바꿔 옮긴다 (CHECK · 계정 역할 모두)
@@ -176,7 +185,7 @@ function attach(app, db) {
   LM.ensure(db); // 대리점별 로그인 방식(agency_settings) · 임시 비밀번호 기록(auth_temp_pw_log)
   db.prepare(`DELETE FROM auth_sessions WHERE expires_at <= datetime('now','localtime')`).run();
   migrateRoleCheck(db);
-  ensureAdmin(db);
+  removeSessionMadeAccounts(db);
   // 떼어 낸 설치('클로 컴퍼니도 보지 말라')에는 클로 컴퍼니 관리자 계정을 만들지 않고, 혹시 있으면 중지 · 로그인 끊기
   const SPLIT = T.isSplit(db);
   if (SPLIT) {

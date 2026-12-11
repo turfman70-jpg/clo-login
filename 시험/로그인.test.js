@@ -34,22 +34,24 @@ before(async () => {
 });
 after(() => { try { p.kill(); } catch { /* */ } setTimeout(() => fs.rmSync(임시, { recursive: true, force: true }), 500); });
 
-test('켜짐 · 첫 계정 2개(clo · admin)', async () => {
+test('켜짐 · 계정은 사장님 10001 하나(clo · admin 자동 계정 없음 · 사장님 2026-12-11)', async () => {
   const h = await (await fetch(URL0 + '/api/health')).json();
   assert.strictEqual(h.ok, true);
-  assert.ok(h.계정 >= 2);
+  assert.strictEqual(h.계정, 1);
+  assert.strictEqual((await 브라우저().로그인('clo', 비번.clo, false)).status, 401);
+  assert.strictEqual((await 브라우저().로그인('admin', 비번.admin, false)).status, 401);
 });
 
 test('로그인 · 쿠키 이름은 clo_sid · clo_dk(스텝과 안 부딪침) · me 역할', async () => {
   const b = 브라우저();
-  assert.strictEqual((await b.로그인('clo', 비번.clo, true)).status, 200);
+  assert.strictEqual((await b.로그인('10001', 비번.admin, true)).status, 200);
   assert.ok(b.jar.clo_sid); assert.ok(b.jar.clo_dk);
   assert.ok(!b.jar.step_sid);
   const me = await (await b.f('/api/auth/me')).json();
   assert.strictEqual((me.user || me).role, '클로컴퍼니관리자');
 });
 
-test('사장님 계정 10001 · 클로컴퍼니관리자 · 처음 비밀번호 = admin', async () => {
+test('사장님 계정 10001 · 클로컴퍼니관리자 · 비밀번호 = STEP_ADMIN_PASSWORD', async () => {
   const b = 브라우저();
   assert.strictEqual((await b.로그인('10001', 비번.admin, false)).status, 200);
   const me = await (await b.f('/api/auth/me')).json();
@@ -57,13 +59,13 @@ test('사장님 계정 10001 · 클로컴퍼니관리자 · 처음 비밀번호 
 });
 
 test('틀린 비밀번호 거절 · 잠금 없음(10번 틀려도 맞으면 들어감 · 사장님 2026-12-11)', async () => {
-  for (let i = 0; i < 10; i++) assert.strictEqual((await 브라우저().로그인('clo', 'x' + 비번.clo, false)).status, 401);
-  assert.strictEqual((await 브라우저().로그인('clo', 비번.clo, false)).status, 200);
+  for (let i = 0; i < 10; i++) assert.strictEqual((await 브라우저().로그인('10001', 'x' + 비번.admin, false)).status, 401);
+  assert.strictEqual((await 브라우저().로그인('10001', 비번.admin, false)).status, 200);
 });
 
 test('이 컴퓨터 기억 끝 없음 · 세션 없이 다시 들어감', async () => {
   const b = 브라우저();
-  const r = await b.로그인('clo', 비번.clo, true);
+  const r = await b.로그인('10001', 비번.admin, true);
   const dk = r.headers.getSetCookie().find((c) => c.startsWith('clo_dk='));
   const age = Number((/Max-Age=(\d+)/i.exec(dk) || [])[1] || 0) || (Date.parse((/Expires=([^;]+)/i.exec(dk) || [])[1]) - Date.now()) / 1000;
   assert.ok(age > 364 * 86400, '기억 기간 ' + age);
@@ -75,7 +77,7 @@ test('이 컴퓨터 기억 끝 없음 · 세션 없이 다시 들어감', async 
 
 test('로그인 방식 기본 B+C · 기억 기간 제한 없음', async () => {
   const b = 브라우저();
-  await b.로그인('clo', 비번.clo, false);
+  await b.로그인('10001', 비번.admin, false);
   const r = await b.f('/api/auth/login-methods');
   assert.strictEqual(r.status, 200);
   const d = await r.json();
@@ -85,12 +87,12 @@ test('로그인 방식 기본 B+C · 기억 기간 제한 없음', async () => {
 
 test('토큰 발급 → 확인(같은 PC) → 로그아웃하면 무효', async () => {
   const b = 브라우저();
-  await b.로그인('clo', 비번.clo, false);
+  await b.로그인('10001', 비번.admin, false);
   const t = await (await b.f('/api/auth/token', { method: 'POST', body: JSON.stringify({ aud: 'han' }) })).json();
   assert.ok(t.token);
   const v = await fetch(URL0 + '/api/auth/token/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t.token, aud: 'han' }) });
   assert.strictEqual(v.status, 200);
-  assert.strictEqual((await v.json()).login_id, 'clo');
+  assert.strictEqual((await v.json()).login_id, '10001');
   await b.f('/api/auth/logout', { method: 'POST' });
   const v2 = await fetch(URL0 + '/api/auth/token/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t.token, aud: 'han' }) });
   assert.strictEqual(v2.status, 401);
@@ -111,7 +113,7 @@ test('스텝에서 가져오기(스텝 DB 는 읽기만) — 있을 때만', { s
 
 test('비밀번호 규칙: 8자리 이상 · 숫자 · 문자 · 특수문자 모두 (사장님 2026-12-11)', async () => {
   const b = 브라우저();
-  await b.로그인('admin', 비번.admin, false);
+  await b.로그인('10001', 비번.admin, false);
   for (const 약한것 of ['abcd1234', 'abcd!@#$', '1234!@#$', 'Ab1!']) {
     const r = await b.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 비번.admin, next: 약한것 }) });
     assert.strictEqual(r.status, 400, 약한것);
