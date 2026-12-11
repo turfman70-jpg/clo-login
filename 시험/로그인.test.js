@@ -97,6 +97,12 @@ test('직원 등록: 처음 비밀번호 = 아이디 · 바꾸기 전엔 다른 
   const s3 = 브라우저();
   assert.strictEqual((await s3.로그인('staff9a', 'staff9a', false)).status, 200);
   assert.strictEqual((await (await s3.f('/api/auth/me')).json()).must_change_pw, true);
+  // 규칙 한곳: GET /api/auth/rules 에 보이고 · 끄면 막지 않음 · 다시 켬
+  assert.strictEqual((await (await b.f('/api/auth/rules')).json()).규칙.first_pw_is_id, true);
+  assert.strictEqual((await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ first_pw_is_id: false }) })).status, 200);
+  assert.strictEqual((await s3.f('/api/auth/mysolve')).status, 200);
+  assert.strictEqual((await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ first_pw_is_id: true }) })).status, 200);
+  assert.strictEqual((await s3.f('/api/auth/mysolve')).status, 403);
 });
 
 

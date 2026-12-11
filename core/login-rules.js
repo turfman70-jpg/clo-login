@@ -13,6 +13,9 @@ const DEFAULTS = Object.freeze({
   remember_unlimited: true,
   remember_days: 365, // remember_unlimited 가 꺼졌을 때만 씀
   methods: Object.freeze({ A: false, B: true, C: true }),
+  // 직원 등록 처음 비밀번호 = 아이디 · 첫 로그인 뒤 새 비밀번호로 바꿔야만 씀 (사장님 결정 2026-12-11 "그렇게 해" · 클로드사용법 총괄 경유)
+  //   세션이 넣었던 '강제 변경'과 다름 — 직원 등록(창고 31)으로 만든 계정만 · 사장님 아이디(owner_id)는 빼고 · 다른 기존 계정은 강제하지 않음
+  first_pw_is_id: true,
 });
 
 let cache = { ...DEFAULTS, methods: { ...DEFAULTS.methods } };
@@ -41,6 +44,7 @@ function clean(v) {
     remember_unlimited: !!v.remember_unlimited,
     remember_days: Number(v.remember_days),
     methods: { A: !!(v.methods || {}).A, B: !!(v.methods || {}).B, C: !!(v.methods || {}).C },
+    first_pw_is_id: v.first_pw_is_id === undefined ? DEFAULTS.first_pw_is_id : !!v.first_pw_is_id,
   };
   if (!/^[A-Za-z0-9._-]{2,40}$/.test(o.owner_id)) fail('사장님 아이디는 영문 · 숫자 2~40자로 넣어 주세요');
   if (!Number.isInteger(o.pw_min) || o.pw_min < 4 || o.pw_min > 64) fail('비밀번호 최소 자리는 4~64 사이 숫자로 넣어 주세요');

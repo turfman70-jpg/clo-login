@@ -166,7 +166,7 @@ function publicMe(db, u, reqUser) {
     org_unit_id: u.org_unit_id ?? null, org_name: u.org_name || null,
     agentIds: reqUser.agentIds, orgUnitIds: reqUser.orgUnitIds,
     agency_id: reqUser.agency_id, view_agency_id: reqUser.view_agency_id, tenant: reqUser.tenant, tenant_on: reqUser.tenantOn,
-    must_change_pw: !!u.first_pw, last_login_at: u.last_login_at,   // 직원 등록 처음 비밀번호(= 아이디) 상태만 바꾸기 전엔 못 씀 (2026-12-11 사장님) · 다른 계정은 강제하지 않음
+    must_change_pw: !!u.first_pw && LR.current().first_pw_is_id && u.login_id !== LR.current().owner_id, last_login_at: u.last_login_at,   // 직원 등록 처음 비밀번호(= 아이디) 상태만 바꾸기 전엔 못 씀 (2026-12-11 사장님) · 다른 계정은 강제하지 않음
     mysolve: (() => { const m = mysolve.forUser(db, u.id); return { allowed: m.allowed, window: m.window, scope: m.scope, position: m.position, emp_no: m.emp_no, planner_code: m.planner_code, agent_name: m.agent_name, agency_id: m.agency_id, agency_name: m.agency_name }; })(),
   };
 }
@@ -612,7 +612,7 @@ function attach(app, db) {
     if (agent_id && db.prepare(`SELECT id FROM auth_users WHERE agent_id = ?`).get(agent_id)) throw err(400, '이 FC에게는 이미 계정이 있습니다');
     if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(b.login_id)) throw err(400, '이미 있는 아이디입니다');
     // 직원 등록(창고 31 · 2026-12-11 사장님): first_pw_is_id → 처음 비밀번호 = 아이디 · 첫 로그인 직후 바꿔야만 씀
-    const 처음아이디 = !!b.first_pw_is_id;
+    const 처음아이디 = !!b.first_pw_is_id && LR.current().first_pw_is_id && String(b.login_id) !== LR.current().owner_id;   // 규칙 한곳(core/login-rules.js first_pw_is_id) · 사장님 아이디는 빼고
     let temp = null, password = 처음아이디 ? String(b.login_id) : b.password;
     if (처음아이디) { /* 아이디 그대로 · 바꾸기 전엔 못 씀 */ } else if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
     const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id, first_pw) VALUES (?,?,?,?,?,?,1,?,?)`)
@@ -660,8 +660,10 @@ function attach(app, db) {
     assertUserInScope(req, id);
     guardClo(req, roleOf(id));
     // { to_id: true } = 처음 비밀번호(아이디)로 되돌림 · 첫 로그인 때 다시 바꿈 (직원 등록 · 한공구처럼)
-    const 아이디로 = !!(req.body || {}).to_id;
-    const temp = 아이디로 ? db.prepare(`SELECT login_id FROM auth_users WHERE id = ?`).get(id).login_id : pw.randomPassword(10);
+    const 그아이디 = db.prepare(`SELECT login_id FROM auth_users WHERE id = ?`).get(id).login_id;
+    if ((req.body || {}).to_id && 그아이디 === LR.current().owner_id) throw err(400, '사장님 계정은 처음 비밀번호(아이디)로 되돌리지 않습니다');
+    const 아이디로 = !!(req.body || {}).to_id && LR.current().first_pw_is_id && 그아이디 !== LR.current().owner_id;
+    const temp = 아이디로 ? 그아이디 : pw.randomPassword(10);
     db.prepare(`UPDATE auth_users SET password_hash=?, must_change_pw=1, first_pw=?, failed_count=0, locked_until=NULL, updated_at=datetime('now','localtime') WHERE id=?`)
       .run(await pw.hash(temp), 아이디로 ? 1 : 0, id);
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).run(id);
@@ -708,8 +710,8 @@ function attach(app, db) {
   const 바꾸기전열림 = new Set(['/auth/me', '/auth/password', '/auth/logout', '/auth/rules', '/health']);
   app.use('/api', (req, res, next) => {
     if (!req.user || 바꾸기전열림.has(req.path)) return next();
-    const f = db.prepare('SELECT first_pw FROM auth_users WHERE id = ?').get(req.user.id);
-    if (f && f.first_pw) return res.status(403).json({ error: '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요', code: 'must_change_pw' });
+    const f = db.prepare('SELECT first_pw, login_id FROM auth_users WHERE id = ?').get(req.user.id);
+    if (f && f.first_pw && LR.current().first_pw_is_id && f.login_id !== LR.current().owner_id) return res.status(403).json({ error: '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요', code: 'must_change_pw' });
     next();
   });
   app.use('/api/auth', (req, res, next) => 지금요청.run(req, next));
