@@ -12,6 +12,9 @@ const auth = require('./src/auth');
 const 표 = ['org_units', 'agents', 'system_agencies', 'step_settings', 'agency_settings', 'agency_settings_log',
   'auth_users', 'auth_social', 'auth_passkeys', 'auth_temp_pw_log', 'auth_settings', 'auth_mysolve_log'];
 
+// 로그인에 필요 없는 개인 정보는 안 옮김 (세션 D 2026-12-11): FC 생년월일 · 성별 · 주소 · 계좌 · 등록번호 · 메모 등
+const 안옮길칸 = { agents: ['birth_date', 'gender', 'email', 'address', 'reg_no', 'bank_name', 'bank_account', 'memo', 'license_life', 'license_nonlife', 'license_third', 'license_variable', 'recruiter_id'] };
+
 function 가져오기(스텝파일, db) {
   if (!fs.existsSync(스텝파일)) throw new Error('스텝 DB 가 없어요: ' + 스텝파일);
   const src = new DatabaseSync(스텝파일, { readOnly: true });
@@ -24,7 +27,7 @@ function 가져오기(스텝파일, db) {
     for (const t of [...표].reverse()) if (있나(db, t)) db.exec(`DELETE FROM ${t}`);
     for (const t of 표) {
       if (!있나(src, t) || !있나(db, t)) { 결과[t] = '없음'; continue; }
-      const 같은칸 = 칸(src, t).filter((c) => 칸(db, t).includes(c));
+      const 같은칸 = 칸(src, t).filter((c) => 칸(db, t).includes(c) && !(안옮길칸[t] || []).includes(c));
       const 줄 = src.prepare(`SELECT ${같은칸.map((c) => `"${c}"`).join(',')} FROM ${t}`).all();
       const ins = db.prepare(`INSERT INTO ${t} (${같은칸.map((c) => `"${c}"`).join(',')}) VALUES (${같은칸.map(() => '?').join(',')})`);
       for (const r of 줄) ins.run(...같은칸.map((c) => r[c]));

@@ -11,7 +11,9 @@ const auth = require('./src/auth');
 const db = open();
 const app = express();
 app.disable('x-powered-by');
-const 믿는프록시 = Number(process.env.CLO_TRUST_PROXY || (process.env.PORT ? 1 : 0)); // 웹(Render)은 앞에 프록시 1단
+// CLO_TRUST_PROXY: 숫자(프록시 단수) 또는 'loopback' 같은 글자(세션 D: 스텝이 같은 PC에서 넘겨 줄 때)
+const 프록시값 = process.env.CLO_TRUST_PROXY || (process.env.PORT ? '1' : '');
+const 믿는프록시 = /^\d+$/.test(프록시값) ? Number(프록시값) : 프록시값;
 if (믿는프록시) app.set('trust proxy', 믿는프록시);
 app.use(express.json({ limit: '100kb' }));
 app.use((req, res, next) => { res.set('Cache-Control', 'no-store'); res.set('X-Frame-Options', 'DENY'); next(); });

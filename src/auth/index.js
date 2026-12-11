@@ -11,7 +11,6 @@ const LM = require('../../core/login-methods');       // 대리점별 로그인 
 const AT = require('../../core/auth-token');          // '이 사람 누구?' 짧게 사는 토큰 (창고 이사 대비)
 const T = require('../../core/tenant');             // 대리점 나누기 — 거르는 길 하나 (2026-12-10)
 const DK = require('../../core/device-keys');         // '이 컴퓨터 기억' (한공구 adminDevices · buyerDevices 를 다시 짬)
-const SOCIAL_PW_MINUTES = 15; // 소셜로 막 들어온 뒤 이 시간 안에는 지금 비밀번호 없이 새 비밀번호를 정할 수 있음
 
 const COOKIE = process.env.CLO_COOKIE || 'clo_sid'; // 클로 로그인: 스텝(step_sid)과 같은 PC에서 부딪치지 않게 이름을 바꿈
 // 사장님 결정 2026-12-11 "니네가 만든 규정은 다 삭제": 실패 잠금 · IP 거부 · 자동 로그아웃 시간 · 강제 변경 없음.
@@ -259,12 +258,11 @@ function attach(app, db) {
     me.pw_without_current = !!(how && String(how).startsWith('social:') && fresh && me.login_caps.social);
     return me;
   }
-  // 이 세션이 소셜로 막(15분 안) 들어온 것인가
+  // 이 세션이 소셜로 들어온 것인가 (시간 제한 없음 · 사장님 2026-12-11 세션이 만든 규정 삭제)
   function socialFresh(req) {
     if (!req.sessionHash) return false;
-    const s = db.prepare(`SELECT login_how, (created_at > datetime('now','localtime', ?)) AS fresh FROM auth_sessions WHERE token_hash = ?`)
-      .get(`-${SOCIAL_PW_MINUTES} minutes`, req.sessionHash);
-    return s && s.login_how && String(s.login_how).startsWith('social:') && s.fresh ? s.login_how : null;
+    const s = db.prepare(`SELECT login_how FROM auth_sessions WHERE token_hash = ?`).get(req.sessionHash);
+    return s && s.login_how && String(s.login_how).startsWith('social:') ? s.login_how : null;
   }
 
   const r = express.Router();
