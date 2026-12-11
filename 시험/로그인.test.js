@@ -243,3 +243,18 @@ test('데이터 관리 읽기: 로그인 기록 · 계정 목록 — 클로컴�
   assert.strictEqual(사장님.역할, '클로컴퍼니관리자'); assert.strictEqual(사장님.상태, '사용 중'); assert.ok(사장님.마지막로그인);
 });
 
+
+test('화면에서 바꾼 비밀번호는 서버가 다시 켜져도 유지 — 환경값으로 덮어쓰지 않음 (사장님 2026-12-12 "가로 해")', async () => {
+  const 새비번 = 'N' + crypto.randomBytes(8).toString('hex') + '7#';
+  const b = 브라우저();
+  assert.strictEqual((await b.로그인('10001', 처음비번, false)).status, 200);
+  const r = await b.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 처음비번, next: 새비번 }) });
+  assert.strictEqual(r.status, 200, await r.text());
+  // 지금 DB 그대로 다시 켜기 (같은 파일) — 위 시험이 새-빈-DB 로 켜 두었으니 그 파일을 씀
+  p.kill(); await new Promise((res) => setTimeout(res, 600));
+  await 켜기('새-빈-DB.db');
+  assert.strictEqual((await 브라우저().로그인('10001', 새비번, false)).status, 200, '바꾼 비밀번호로 들어감');
+  assert.strictEqual((await 브라우저().로그인('10001', 처음비번, false)).status, 401, '환경값(처음 비밀번호)으로는 안 들어감');
+  const h = await (await fetch(URL0 + '/api/health')).json();
+  assert.match(h.비밀번호['10001'], /유지/);
+});

@@ -36,22 +36,13 @@ auth.attach(app, db);
 
 const 사장님아이디 = require('./core/login-rules').current().owner_id; // 규칙 한곳 · 계정은 src/auth (ensureClo) 가 만듦
 
-// Render 화면에 넣은 비밀번호를 켤 때마다 그대로 맞춤 (2026-12-11 · 사장님이 넣은 값으로 들어가게, 잠금도 풂)
-//   STEP_ADMIN_PASSWORD → 사장님(10001). 값은 기록 · 화면 어디에도 안 남기고 상태만 /api/health 에.
-(function 환경비밀번호맞추기() {
-  const pwLib = require('./src/auth/password');
-  const 맞출것 = [[사장님아이디, 'STEP_ADMIN_PASSWORD']];
-  for (const [아이디, 이름] of 맞출것) {
-    const raw = process.env[이름];
-    if (!raw) { 환경상태[아이디] = '환경값 없음'; continue; }
-    const v = raw.trim();
-    const bad = pwLib.checkStrength(v);
-    if (bad) { 환경상태[아이디] = `${이름} 가 규칙(8자리 이상 · 숫자 · 문자 · 특수문자)에 안 맞아 적용 안 함`; continue; }
-    const r = db.prepare(`UPDATE auth_users SET password_hash = ?, failed_count = 0, locked_until = NULL, active = 1, must_change_pw = 0,
-      updated_at = datetime('now','localtime') WHERE login_id = ?`).run(pwLib.hashSync(v), 아이디);
-    환경상태[아이디] = r.changes ? `${이름} 적용 · 잠금 풂` : '계정 없음';
-  }
-  console.log('[클로 로그인] 환경 비밀번호:', 환경상태);
+// 사장님 비밀번호 = 화면에서 바꾼 값을 그대로 유지 (사장님 2026-12-12 "가로 해" · 합친 서버는 디스크라 남음)
+//   STEP_ADMIN_PASSWORD 는 사장님(10001) 계정이 아직 없을 때 처음 만들 때만 씀 (src/auth ensureClo) — 서버가 다시 켜져도 덮어쓰지 않는다.
+//   /api/health 에는 값 없이 상태만.
+(function 환경비밀번호상태() {
+  const 있음 = db.prepare('SELECT 1 FROM auth_users WHERE login_id = ?').get(사장님아이디);
+  환경상태[사장님아이디] = !process.env.STEP_ADMIN_PASSWORD ? '환경값 없음' : 있음 ? '계정 있음 · 화면에서 정한 비밀번호 유지(환경값은 처음 만들 때만)' : '계정 없음';
+  console.log('[클로 로그인] 사장님 비밀번호:', 환경상태);
 })();
 
 // (Render 칸으로 시험 계정을 만들던 길은 지움 · 사장님 2026-12-11 "직원은 직원 등록으로, 고객은 회원 가입으로")
