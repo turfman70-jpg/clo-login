@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const ROOT = path.join(__dirname, '..');
 const 임시 = path.join(__dirname, '임시');
 const PORT = 4991, URL0 = `http://localhost:${PORT}`;
-const 비번 = { clo: 'T' + crypto.randomBytes(9).toString('hex') + '9', admin: 'T' + crypto.randomBytes(9).toString('hex') + '9' };
+const 비번 = { clo: 'T' + crypto.randomBytes(9).toString('hex') + '9!', admin: 'T' + crypto.randomBytes(9).toString('hex') + '9!' };
 let p;
 
 function 브라우저() {
@@ -99,4 +99,17 @@ test('스텝에서 가져오기(스텝 DB 는 읽기만) — 있을 때만', { s
   for (const t of ['auth_users', 'org_units', 'agents']) assert.strictEqual(db.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n, src.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n, t);
   db.close(); src.close();
   assert.strictEqual(fs.statSync(원본).mtimeMs, 전, '스텝 DB 안 바뀜');
+});
+
+test('비밀번호 규칙: 8자리 이상 · 숫자 · 문자 · 특수문자 모두 (사장님 2026-12-11)', async () => {
+  const b = 브라우저();
+  await b.로그인('admin', 비번.admin, false);
+  for (const 약한것 of ['abcd1234', 'abcd!@#$', '1234!@#$', 'Ab1!']) {
+    const r = await b.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 비번.admin, next: 약한것 }) });
+    assert.strictEqual(r.status, 400, 약한것);
+    assert.match((await r.json()).error, /특수문자/);
+  }
+  const 새것 = 'Good' + crypto.randomBytes(4).toString('hex') + '#7';
+  assert.strictEqual((await b.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 비번.admin, next: 새것 }) })).status, 200);
+  비번.admin = 새것;
 });

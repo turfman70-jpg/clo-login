@@ -37,18 +37,19 @@ function verify(pw, stored) {
 // 존재하지 않는 아이디에도 같은 시간을 쓰게 하는 가짜 해시 (아이디 존재 여부 추측 방지)
 const DUMMY = hashSync(crypto.randomBytes(12).toString('hex'));
 
-// 규칙: 8자 이상, 문자와 숫자 섞기
+// 규칙(사장님 결정 2026-12-11 · PC 공통 규칙 4번): 8자리 이상 + 숫자 · 문자 · 특수문자 모두. 화면에도 RULE_TEXT 를 칸 옆에 표시
+const RULE_TEXT = '8자리 이상 · 숫자 · 문자 · 특수문자';
 function checkStrength(pw) {
   pw = String(pw || '');
-  if (pw.length < MIN_LEN) return `비밀번호는 ${MIN_LEN}자 이상이어야 합니다`;
+  if (pw.length < MIN_LEN) return `비밀번호는 ${RULE_TEXT}를 모두 넣어 주세요`;
   if (pw.length > 200) return '비밀번호가 너무 깁니다';
-  if (!/[0-9]/.test(pw) || !/[^0-9]/.test(pw)) return '비밀번호에 문자와 숫자를 함께 넣어 주세요';
+  if (!/[0-9]/.test(pw) || !/[A-Za-z가-힣]/.test(pw) || !/[^0-9A-Za-z가-힣\s]/.test(pw)) return `비밀번호는 ${RULE_TEXT}를 모두 넣어 주세요`;
   return null;
 }
 
 // 읽기 쉬운 무작위 비밀번호 (헷갈리는 글자 0/O/1/l/I 제외)
 function randomPassword(len = 14) {
-  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%*?';
   let s = '';
   while (true) {
     s = '';
@@ -57,4 +58,4 @@ function randomPassword(len = 14) {
   }
 }
 
-module.exports = { hash, hashSync, verify, DUMMY, checkStrength, randomPassword, MIN_LEN };
+module.exports = { hash, hashSync, verify, DUMMY, checkStrength, randomPassword, MIN_LEN, RULE_TEXT };
