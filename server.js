@@ -64,9 +64,10 @@ const 사장님아이디 = require('./core/login-rules').current().owner_id; // 
   if (!Object.values(auth.ROLES).includes(role)) { 환경상태[id] = 'CLO_CHECK_ROLE 이 없는 역할이라 안 만듦'; return; }
   if (id === 사장님아이디) return;
   const h = pwLib.hashSync(pwv);
+  const 표시이름 = '테스트 ID'; // 사장님 2026-12-11: 계정 · 직원 목록에 '테스트 ID'로
   const ex = db.prepare('SELECT id FROM auth_users WHERE login_id = ?').get(id);
-  if (ex) db.prepare("UPDATE auth_users SET password_hash = ?, role = ?, active = 1, updated_at = datetime('now','localtime') WHERE id = ?").run(h, role, ex.id);
-  else db.prepare('INSERT INTO auth_users (login_id, password_hash, display_name, role, must_change_pw) VALUES (?, ?, ?, ?, 0)').run(id, h, '시험 계정', role);
+  if (ex) db.prepare("UPDATE auth_users SET password_hash = ?, role = ?, display_name = ?, active = 1, updated_at = datetime('now','localtime') WHERE id = ?").run(h, role, 표시이름, ex.id);
+  else db.prepare('INSERT INTO auth_users (login_id, password_hash, display_name, role, must_change_pw) VALUES (?, ?, ?, ?, 0)').run(id, h, 표시이름, role);
   환경상태[id] = '시험 계정 ' + role;
 })();
 
