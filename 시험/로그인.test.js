@@ -164,3 +164,10 @@ test('로그인 규칙 한곳: 읽기는 누구나 · 고치기는 클로컴퍼�
   assert.ok(p.기록.length >= 1);
   assert.strictEqual((await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ pw_min: 8 }) })).status, 200);
 });
+
+test('누가 넘겨준 요청(X-Forwarded-For)은 같은 PC로 안 믿음 — 토큰 확인 404 (2026-12-11)', async () => {
+  const r = await fetch(URL0 + '/api/auth/token/verify', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: JSON.stringify({ token: 'x', aud: 'step' }) });
+  assert.strictEqual(r.status, 404);
+  const r2 = await fetch(URL0 + '/api/auth/sync/org', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: '{}' });
+  assert.strictEqual(r2.status, 404);
+});

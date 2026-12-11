@@ -337,7 +337,8 @@ function attach(app, db) {
 
   // 시험용 바로 들어가기 (2026-12-08 사장님 요청) — 서버를 STEP_TEST_LOGIN=1 로 켰고, 이 PC(127.0.0.1)에서 연 화면일 때만.
   // 비밀번호 없이 들어가므로 실제 운영 · 다른 PC 접속에서는 절대 켜지 않는다. 들어간 기록은 로그인 기록에 'test_login' 으로 남긴다.
-  const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  // 같은 PC = 소켓이 127.0.0.1 이고, 누가 대신 넘겨준 요청이 아닐 때만 (X-Forwarded-For · Forwarded 가 붙으면 바깥 손님을 넘긴 것 · 2026-12-11)
+  const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
   const testOn = (req) => process.env.STEP_TEST_LOGIN === '1' && isLocal(req);
   r.get('/test-mode', awrap((req) => {
     if (!testOn(req)) return { on: false };
