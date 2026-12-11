@@ -86,4 +86,6 @@ function bearer(req) {
 }
 const fromRequest = (db, req, { aud } = {}) => { const t = bearer(req); return t ? verify(db, t, { aud }) : null; };
 
-module.exports = { issue, verify, bearer, fromRequest, AUDIENCES, DEFAULT_TTL, MAX_TTL };
+// 이 컴퓨터 기억 쿠키 서명용 (같은 열쇠 STEP_TOKEN_SECRET · 용도 이름을 섞어 토큰과 안 겹침)
+const macFor = (purpose, body) => sign(purpose + ':' + body);
+module.exports = { issue, verify, bearer, fromRequest, macFor, AUDIENCES, DEFAULT_TTL, MAX_TTL };

@@ -12,6 +12,8 @@ const 임시 = path.join(__dirname, '임시');
 const PORT = 4991, URL0 = `http://localhost:${PORT}`;
 const 비번 = { clo: 'T' + crypto.randomBytes(9).toString('hex') + '9!', admin: 'T' + crypto.randomBytes(9).toString('hex') + '9!' };
 let p;
+const 열쇠 = crypto.randomBytes(16).toString('hex');
+const 처음비번 = 비번.admin;
 
 function 브라우저() {
   const jar = {};
@@ -28,10 +30,13 @@ function 브라우저() {
 
 before(async () => {
   fs.rmSync(임시, { recursive: true, force: true }); fs.mkdirSync(임시, { recursive: true });
-  p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, CLO_LOGIN_PORT: String(PORT), CLO_DB: path.join(임시, 'test-clo.db'), GA_DB: '', STEP_CLO_PASSWORD: 비번.clo, STEP_ADMIN_PASSWORD: 비번.admin, STEP_TOKEN_SECRET: crypto.randomBytes(16).toString('hex'), PORT: '' } });
+  await 켜기('test-clo.db');
+});
+async function 켜기(dbName) {
+  p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, CLO_LOGIN_PORT: String(PORT), CLO_DB: path.join(임시, dbName), GA_DB: '', STEP_CLO_PASSWORD: 비번.clo, STEP_ADMIN_PASSWORD: 처음비번, STEP_TOKEN_SECRET: 열쇠, PORT: '' } });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(URL0 + '/api/health')).ok) return; } catch { /* 아직 */ } await new Promise((r) => setTimeout(r, 250)); }
   throw new Error('안 켜짐');
-});
+}
 after(() => { try { p.kill(); } catch { /* */ } setTimeout(() => fs.rmSync(임시, { recursive: true, force: true }), 500); });
 
 test('켜짐 · 계정은 사장님 10001 하나(clo · admin 자동 계정 없음 · 사장님 2026-12-11)', async () => {
@@ -122,4 +127,21 @@ test('비밀번호 규칙: 8자리 이상 · 숫자 · 문자 · 특수문자 �
   const 새것 = 'Good' + crypto.randomBytes(4).toString('hex') + '#7';
   assert.strictEqual((await b.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 비번.admin, next: 새것 }) })).status, 200);
   비번.admin = 새것;
+});
+
+test('서버가 다시 켜지고 DB가 처음으로 돌아가도 이 컴퓨터 기억으로 바로 들어감 (사장님 2026-12-11)', async () => {
+  const b2 = 브라우저();
+  // 지금 비밀번호로 기억 켜고 로그인
+  let r = await b2.로그인('10001', 비번.admin, true);
+  if (r.status !== 200) r = await b2.로그인('10001', 처음비번, true);
+  assert.strictEqual(r.status, 200);
+  assert.ok(b2.jar.clo_dk && b2.jar.clo_dk.startsWith('v2.'));
+  p.kill(); await new Promise((res) => setTimeout(res, 600));
+  await 켜기('새-빈-DB.db'); // 무료 Render 가 깨어난 것과 같음
+  assert.strictEqual((await b2.f('/api/auth/me')).status, 401);
+  assert.strictEqual((await b2.f('/api/auth/device-login', { method: 'POST' })).status, 200);
+  const me = await (await b2.f('/api/auth/me')).json();
+  assert.strictEqual((me.user || me).login_id, '10001');
+  const 가짜 = 브라우저(); 가짜.jar.clo_dk = b2.jar.clo_dk.slice(0, -3) + 'AAA';
+  assert.strictEqual((await 가짜.f('/api/auth/device-login', { method: 'POST' })).status, 401);
 });

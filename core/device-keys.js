@@ -56,10 +56,23 @@ const userOf = (db, id) => db.prepare(`SELECT u.*, (u.locked_until > datetime('n
   FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.id = ?`).get(id);
 const revokeRow = (db, id, why) => db.prepare(`UPDATE auth_devices SET revoked_at = datetime('now','localtime'), revoked_why = ? WHERE id = ? AND revoked_at IS NULL`).run(why, id).changes;
 
+// 2026-12-11 사장님: 웹(무료 Render)은 잠들었다 깨면 DB가 처음으로 돌아감 → 기억을 DB에 기대지 않음.
+// 쿠키 = 'v2.' + base64url({l: 아이디, n: 무작위}) + '.' + 서명(STEP_TOKEN_SECRET). 기한 없음. DB 줄은 '기억한 기기' 목록 · 끊기용(없어도 통과).
+const AT = () => require('./auth-token');
+function signedToken(loginId) {
+  const body = Buffer.from(JSON.stringify({ l: String(loginId), n: crypto.randomBytes(6).toString('base64url') })).toString('base64url');
+  return 'v2.' + body + '.' + AT().macFor('dk', body);
+}
+function readSigned(t) {
+  const m = /^v2\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(t); if (!m) return null;
+  const want = Buffer.from(AT().macFor('dk', m[1])), got = Buffer.from(m[2]);
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
+  try { const p = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); return p && p.l ? p : null; } catch { return null; }
+}
 function issue(db, userId, ua) {
   const u = userOf(db, userId);
   if (!u || !u.active) fail(403, '사용할 수 없는 계정입니다');
-  const token = crypto.randomBytes(32).toString('base64url');
+  const token = signedToken(u.login_id);
   const r = db.prepare(`INSERT INTO auth_devices (user_id, name, token_hash, pw_sig, last_used_at, expires_at) VALUES (?, ?, ?, ?, datetime('now','localtime'), datetime('now','localtime', ?))`)
     .run(u.id, deviceName(ua), sha(token), pwSig(u.password_hash), `+${daysFor(db, u.id)} days`);
   return { token, device_id: Number(r.lastInsertRowid), days: daysFor(db, u.id) };
@@ -69,11 +82,23 @@ function issue(db, userId, ua) {
 // block(row) = 로그인 길의 계정 상태 검사(loginBlock) — 막히면 { message }
 function use(db, token, block) {
   const t = String(token || '');
-  if (t.length < 20 || t.length > 200) fail(401, '기억한 로그인 정보가 없습니다. 다시 로그인해 주세요');
-  const d = db.prepare(`SELECT *, (expires_at <= datetime('now','localtime')) AS expired FROM auth_devices WHERE token_hash = ?`).get(sha(t));
-  if (!d || d.revoked_at) fail(401, '이 컴퓨터 기억이 끊겼습니다. 다시 로그인해 주세요');
-  const u = userOf(db, d.user_id);
-  if (!u) { revokeRow(db, d.id, '계정 없음'); fail(401, '계정을 찾을 수 없습니다'); }
+  if (t.length < 20 || t.length > 300) fail(401, '기억한 로그인 정보가 없습니다. 다시 로그인해 주세요');
+  let d = db.prepare('SELECT * FROM auth_devices WHERE token_hash = ?').get(sha(t));
+  if (d && d.revoked_at) fail(401, '이 컴퓨터 기억이 끊겼습니다. 다시 로그인해 주세요');
+  let u;
+  if (d) u = userOf(db, d.user_id);
+  else { // DB에 없음(서버가 다시 켜짐) → 서명으로 확인하고 다시 적어 둠
+    const p = readSigned(t);
+    if (!p) fail(401, '기억한 로그인 정보가 없습니다. 다시 로그인해 주세요');
+    const row = db.prepare('SELECT id FROM auth_users WHERE login_id = ?').get(p.l);
+    u = row && userOf(db, row.id);
+    if (u) {
+      const r = db.prepare("INSERT INTO auth_devices (user_id, name, token_hash, pw_sig, last_used_at, expires_at) VALUES (?, ?, ?, '', datetime('now','localtime'), datetime('now','localtime', ?))")
+        .run(u.id, '다시 켠 뒤', sha(t), '+' + MAX_DAYS + ' days');
+      d = { id: Number(r.lastInsertRowid) };
+    }
+  }
+  if (!u) fail(401, '계정을 찾을 수 없습니다');
   const days = daysFor(db, u.id);
   const b = block ? block(u) : (!u.active ? { message: '사용이 중지된 계정입니다' } : null);
   if (b) { if (!u.locked) revokeRow(db, d.id, '쓸 수 없는 계정'); fail(403, b.message); }
@@ -105,7 +130,7 @@ function revokeAll(db, userId, why = '모두 끊기') {
 function readCookie(header) {
   const m = String(header || '').split(/;\s*/).find((x) => x.startsWith(COOKIE + '='));
   let v = ''; try { v = m ? decodeURIComponent(m.slice(COOKIE.length + 1)) : ''; } catch { v = ''; }
-  return v.length >= 20 && v.length <= 200 ? v : '';
+  return v.length >= 20 && v.length <= 300 ? v : '';
 }
 const cookieOpts = (secure) => ({ httpOnly: true, sameSite: 'lax', path: '/api/auth', ...(secure ? { secure: true } : {}) });
 
