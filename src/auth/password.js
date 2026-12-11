@@ -44,7 +44,7 @@ function checkStrength(pw) {
   const R = require('../../core/login-rules'), r = R.current(), 글 = R.ruleText(r); // 규칙은 한곳(core/login-rules)에서
   if (pw.length < r.pw_min) return `비밀번호는 ${글}를 모두 넣어 주세요`;
   if (pw.length > 200) return '비밀번호가 너무 깁니다';
-  if ((r.pw_digit && !/[0-9]/.test(pw)) || (r.pw_letter && !/[A-Za-z가-힣]/.test(pw)) || (r.pw_special && !/[^0-9A-Za-z가-힣\s]/.test(pw))) return `비밀번호는 ${글}를 모두 넣어 주세요`;
+  if (require('./pw-rule').검사(pw, r)) return `비밀번호는 ${글}를 모두 넣어 주세요`; // 창고 35 비밀번호 규칙(문자 = 영문 · 한글 · 띄어쓰기는 특수문자 아님 · 사장님 2026-12-12)
   return null;
 }
 
