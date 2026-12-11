@@ -12,6 +12,14 @@ const 임시 = path.join(__dirname, '임시');
 const PORT = 4991, URL0 = `http://localhost:${PORT}`;
 const 비번 = { clo: 'T' + crypto.randomBytes(9).toString('hex') + '9!', admin: 'T' + crypto.randomBytes(9).toString('hex') + '9!' };
 let p;
+// 가짜 클로 프로: 쿠키로 클로 로그인 /me 를 물어 아이디를 알고, 권한표대로 나.{화면, 고치기, 들어가기} 를 줌 (사장님 답 가 2026-12-12)
+const 권한표 = {};
+const 가짜프로 = require('node:http').createServer(async (req, res) => {
+  const me = await (await fetch(URL0 + '/api/auth/me', { headers: { cookie: req.headers.cookie || '' } })).json().catch(() => ({}));
+  const 아이디 = me && (me.login_id || (me.user && me.user.login_id));
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ 나: { 아이디, 대표: false, 화면: [], 고치기: false, 들어가기: false, ...(권한표[아이디] || {}) } }));
+});
 const 열쇠 = crypto.randomBytes(16).toString('hex');
 const 처음비번 = 비번.admin;
 
@@ -29,15 +37,16 @@ function 브라우저() {
 }
 
 before(async () => {
+  await new Promise((ok) => 가짜프로.listen(0, '127.0.0.1', ok));
   fs.rmSync(임시, { recursive: true, force: true }); fs.mkdirSync(임시, { recursive: true });
   await 켜기('test-clo.db');
 });
 async function 켜기(dbName) {
-  p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, CLO_LOGIN_PORT: String(PORT), CLO_DB: path.join(임시, dbName), GA_DB: '', STEP_CLO_PASSWORD: 비번.clo, STEP_ADMIN_PASSWORD: 처음비번, STEP_TOKEN_SECRET: 열쇠, PORT: '' } });
+  p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, CLO_LOGIN_PORT: String(PORT), CLO_DB: path.join(임시, dbName), GA_DB: '', STEP_CLO_PASSWORD: 비번.clo, STEP_ADMIN_PASSWORD: 처음비번, STEP_TOKEN_SECRET: 열쇠, PORT: '', CLO_PRO_URL: `http://127.0.0.1:${가짜프로.address().port}` } });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(URL0 + '/api/health')).ok) return; } catch { /* 아직 */ } await new Promise((r) => setTimeout(r, 250)); }
   throw new Error('안 켜짐');
 }
-after(() => { try { p.kill(); } catch { /* */ } setTimeout(() => fs.rmSync(임시, { recursive: true, force: true }), 500); });
+after(() => { 가짜프로.close(); try { p.kill(); } catch { /* */ } setTimeout(() => fs.rmSync(임시, { recursive: true, force: true }), 500); });
 
 test('켜짐 · 계정은 사장님 10001 하나(clo · admin 자동 계정 없음 · 사장님 2026-12-11)', async () => {
   const h = await (await fetch(URL0 + '/api/health')).json();
@@ -88,13 +97,31 @@ test('직원 등록: 처음 비밀번호 = 아이디 · 바꾸기 전엔 다른 
   const s2 = 브라우저();
   assert.strictEqual((await s2.로그인('staff9a', 'Abcd1234!x', false)).status, 200);
   assert.strictEqual((await (await s2.f('/api/auth/me')).json()).must_change_pw, false);
-  assert.strictEqual((await s2.f('/api/auth/token', { method: 'POST', body: JSON.stringify({ aud: 'mysolve' }) })).status, 200);
+  // 클로 프로 화면 권한: 들어가기 없으면 다른 프로그램 토큰 못 받음 · 받으면 됨 (사장님 답 가 2026-12-12)
+  const 토큰 = () => s2.f('/api/auth/token', { method: 'POST', body: JSON.stringify({ aud: 'mysolve' }) });
+  assert.strictEqual((await 토큰()).status, 403);
+  assert.strictEqual((await s2.f('/api/auth/mysolve')).status, 403);
+  // 인사관리 · 데이터 · 로그인규칙: 화면 없으면 막힘 · 화면만 있으면 보기만 · 고치기까지 있으면 바꿈
+  assert.strictEqual((await s2.f('/api/auth/users')).status, 403);
+  assert.strictEqual((await s2.f('/api/auth/accounts')).status, 403);
+  assert.strictEqual((await s2.f('/api/auth/rules', { method: 'PUT', body: '{}' })).status, 403);
+  assert.strictEqual((await s2.f('/api/auth/rules')).status, 200);   // 규칙 보기는 다른 서버도 씀
+  권한표.staff9a = { 화면: ['인사관리', '데이터', '로그인규칙'] };
+  await new Promise((ok) => setTimeout(ok, 5100));   // 5초 기억
+  assert.strictEqual((await s2.f('/api/auth/users')).status, 200);
+  assert.strictEqual((await s2.f('/api/auth/accounts')).status, 200);
+  assert.strictEqual((await s2.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'nope9', role: '클로컴퍼니관리자', first_pw_is_id: true }) })).status, 403);
+  assert.strictEqual((await s2.f('/api/auth/rules', { method: 'PUT', body: '{}' })).status, 403);
+  권한표.staff9a = { 화면: [], 들어가기: true };
+  await new Promise((ok) => setTimeout(ok, 5100));
+  assert.strictEqual((await 토큰()).status, 200);
   // 사장님 계정은 강제하지 않음
   assert.strictEqual((await (await b.f('/api/auth/me')).json()).must_change_pw, false);
   // 초기화 → 다시 아이디 · 다시 바꿔야 함
   const r = await b.f(`/api/auth/users/${계정.id}/reset-password`, { method: 'POST', body: JSON.stringify({ to_id: true }) });
   assert.deepStrictEqual(await r.json(), { ok: true, first_pw: true });
   const s3 = 브라우저();
+  권한표.staff9a = { 들어가기: true };
   assert.strictEqual((await s3.로그인('staff9a', 'staff9a', false)).status, 200);
   assert.strictEqual((await (await s3.f('/api/auth/me')).json()).must_change_pw, true);
   // 사업장 · 직급 4칸: 같은 PC 에서 staff-org · 고치기 · 데이터 관리 계정 목록

@@ -728,6 +728,7 @@ function attach(app, db) {
     if (f && f.first_pw && LR.current().first_pw_is_id && f.login_id !== LR.current().owner_id) return res.status(403).json({ error: '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요', code: 'must_change_pw' });
     next();
   });
+  app.use('/api', require('../clo-pro-guard')(db, ROLES));   // 클로컴퍼니관리자(사장님 말고)는 클로 프로 화면 권한대로 (사장님 답 가 2026-12-12)
   app.use('/api/auth', (req, res, next) => 지금요청.run(req, next));
   require('../data-api')(app, db, ROLES); // GET /api/auth/logins · /api/auth/accounts (클로컴퍼니관리자만)
   app.use('/api/auth', r);         // 로그인·로그아웃은 로그인 없이 통과, 나머지는 각 라우트가 검사
