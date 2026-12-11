@@ -14,12 +14,9 @@ const DK = require('../../core/device-keys');         // '이 컴퓨터 기억' 
 const SOCIAL_PW_MINUTES = 15; // 소셜로 막 들어온 뒤 이 시간 안에는 지금 비밀번호 없이 새 비밀번호를 정할 수 있음
 
 const COOKIE = process.env.CLO_COOKIE || 'clo_sid'; // 클로 로그인: 스텝(step_sid)과 같은 PC에서 부딪치지 않게 이름을 바꿈
-const IDLE_HOURS = 8;          // 이만큼 쓰지 않으면 만료 (쓰는 동안 연장)
-const MAX_HOURS = 24;          // 로그인 후 최대 유지 시간
-const MAX_FAILS = 5;           // 계정별 연속 실패 허용 횟수
-const LOCK_MINUTES = 10;       // 초과 시 잠금 시간
-const IP_MAX_FAILS = 30;       // IP별 15분 안 실패 허용 횟수 (없는 아이디 무작위 대입 방지)
-const IP_WINDOW_MS = 15 * 60 * 1000;
+// 사장님 결정 2026-12-11 "니네가 만든 규정은 다 삭제": 실패 잠금 · IP 거부 · 자동 로그아웃 시간 · 강제 변경 없음.
+// 남긴 것은 사장님이 정하신 4가지뿐: 아이디 10001 · 비밀번호 8자리 이상 숫자 · 문자 · 특수문자 · 이 컴퓨터 기억 끝 없음 · 로그인 방식 A/B/C.
+const SESSION_DAYS = 36500;    // 기한 없음(브라우저가 날짜를 요구해 100년으로 둠)
 const LOGIN_ROLES = scope.STAFF_ROLES; // 고객 역할은 아직 로그인 불가(마이설계 회원 로그인과 연결 예정)
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -159,7 +156,7 @@ function publicMe(db, u, reqUser) {
     org_unit_id: u.org_unit_id ?? null, org_name: u.org_name || null,
     agentIds: reqUser.agentIds, orgUnitIds: reqUser.orgUnitIds,
     agency_id: reqUser.agency_id, view_agency_id: reqUser.view_agency_id, tenant: reqUser.tenant, tenant_on: reqUser.tenantOn,
-    must_change_pw: !!u.must_change_pw, last_login_at: u.last_login_at,
+    must_change_pw: false, last_login_at: u.last_login_at,
     mysolve: (() => { const m = mysolve.forUser(db, u.id); return { allowed: m.allowed, window: m.window, scope: m.scope, position: m.position, emp_no: m.emp_no, planner_code: m.planner_code, agent_name: m.agent_name, agency_id: m.agency_id, agency_name: m.agency_name }; })(),
   };
 }
@@ -190,14 +187,6 @@ function attach(app, db) {
   } else ensureClo(db);
   mysolve.ensure(db); // org_units.use_mysolve 칸 · 처음 값(본사만 켬)
 
-  const ipFails = new Map(); // ip -> [timestamps]
-  const ipBlocked = (ip) => {
-    const now = Date.now();
-    const list = (ipFails.get(ip) || []).filter((t) => now - t < IP_WINDOW_MS);
-    ipFails.set(ip, list);
-    return list.length >= IP_MAX_FAILS;
-  };
-  const ipFail = (ip) => { const l = ipFails.get(ip) || []; l.push(Date.now()); ipFails.set(ip, l); };
   const log = (login_id, user_id, ok, reason, ip) =>
     db.prepare(`INSERT INTO auth_login_log (login_id, user_id, ok, reason, ip) VALUES (?,?,?,?,?)`).run(String(login_id || '').slice(0, 80), user_id ?? null, ok ? 1 : 0, reason || null, ip || null);
 
@@ -205,8 +194,8 @@ function attach(app, db) {
     const token = crypto.randomBytes(32).toString('base64url');
     db.prepare(`INSERT INTO auth_sessions (token_hash, user_id, expires_at, ip, user_agent, login_how)
       VALUES (?, ?, datetime('now','localtime', ?), ?, ?, ?)`)
-      .run(sha256(token), userId, `+${IDLE_HOURS} hours`, req.ip || null, String(req.get('user-agent') || '').slice(0, 200), how || null);
-    setCookie(res, token, IDLE_HOURS * 3600);
+      .run(sha256(token), userId, `+${SESSION_DAYS} days`, req.ip || null, String(req.get('user-agent') || '').slice(0, 200), how || null);
+    setCookie(res, token, SESSION_DAYS * 86400);
   }
 
   // 모든 요청: 쿠키가 있으면 req.user 채우기 (없으면 그대로 통과 — 막는 건 requireLogin)
@@ -224,15 +213,14 @@ function attach(app, db) {
       SELECT s.user_id, s.view_agency_id,
              (s.last_seen_at <= datetime('now','localtime','-5 minutes')) AS stale
         FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > datetime('now','localtime')
-         AND s.created_at > datetime('now','localtime', ?) AND u.active = 1`).get(th, `-${MAX_HOURS} hours`);
+       WHERE s.token_hash = ? AND u.active = 1`).get(th);
     if (!s) return next();
     const u = loadUser(db, s.user_id);
     if (!u || !LOGIN_ROLES.includes(u.role) || (SPLIT && u.role === ROLES.CLO)) return next();
-    if (s.stale) { // 쓰는 동안 만료 연장 (5분에 한 번만 기록)
+    if (s.stale) { // 마지막 사용 시각만 기록 (5분에 한 번) · 쿠키 다시 심음
       db.prepare(`UPDATE auth_sessions SET last_seen_at = datetime('now','localtime'), expires_at = datetime('now','localtime', ?) WHERE token_hash = ?`)
-        .run(`+${IDLE_HOURS} hours`, th);
-      setCookie(res, token, IDLE_HOURS * 3600);
+        .run(`+${SESSION_DAYS} days`, th);
+      setCookie(res, token, SESSION_DAYS * 86400);
     }
     req.user = buildReqUser(db, u, s.view_agency_id);
     req.sessionHash = th;
@@ -251,7 +239,6 @@ function attach(app, db) {
     if (!LOGIN_ROLES.includes(row.role) || (SPLIT && row.role === ROLES.CLO)) return { code: 'role', message: '이 계정은 스텝에 로그인할 수 없습니다' };
     if ((row.role === ROLES.AGENT || row.role === ROLES.MANAGER) && !row.agent_id) return { code: 'no_agent', message: '연결된 FC 정보가 없는 계정입니다. 관리자에게 문의하세요' };
     if (row.agent_status === '해촉' || row.agent_status === '퇴사') return { code: 'dismissed', message: '해촉·퇴사 처리된 FC 계정입니다' };
-    if (row.locked) return { code: 'locked', message: '로그인이 잠긴 계정입니다. 잠시 뒤 다시 시도하거나 관리자에게 잠금 해제를 요청하세요' };
     return null;
   }
   // 로그인 마무리: 실패 횟수 초기화 · 마지막 로그인 · 기록 · 세션 쿠키
@@ -287,31 +274,18 @@ function attach(app, db) {
     const login_id = String((req.body || {}).login_id || '').trim();
     const password = String((req.body || {}).password || '');
     if (!login_id || !password) throw err(400, '아이디와 비밀번호를 입력하세요');
-    if (ipBlocked(ip)) { log(login_id, null, false, 'ip_blocked', ip); throw err(429, '로그인 실패가 너무 많습니다. 잠시 후 다시 시도하세요'); }
 
     const row = db.prepare(`SELECT u.*, (u.locked_until > datetime('now','localtime')) AS locked, a.status AS agent_status
       FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.login_id = ?`).get(login_id);
     if (!row) {
       await pw.verify(password, pw.DUMMY);
-      ipFail(ip); log(login_id, null, false, 'no_user', ip);
+      log(login_id, null, false, 'no_user', ip);
       throw err(401, '아이디 또는 비밀번호가 맞지 않습니다');
-    }
-    if (row.locked) {
-      ipFail(ip); log(login_id, row.id, false, 'locked', ip);
-      throw err(423, `로그인 실패가 ${MAX_FAILS}번 넘어 잠겼습니다. ${LOCK_MINUTES}분 뒤 다시 시도하거나 관리자에게 잠금 해제를 요청하세요`);
     }
     const ok = await pw.verify(password, row.password_hash);
     if (!ok) {
-      ipFail(ip);
-      const fails = row.failed_count + 1;
-      if (fails >= MAX_FAILS) {
-        db.prepare(`UPDATE auth_users SET failed_count = 0, locked_until = datetime('now','localtime', ?) WHERE id = ?`).run(`+${LOCK_MINUTES} minutes`, row.id);
-        log(login_id, row.id, false, 'bad_password_locked', ip);
-        throw err(423, `로그인 실패가 ${MAX_FAILS}번이라 ${LOCK_MINUTES}분 동안 잠겼습니다`);
-      }
-      db.prepare(`UPDATE auth_users SET failed_count = ? WHERE id = ?`).run(fails, row.id);
       log(login_id, row.id, false, 'bad_password', ip);
-      throw err(401, `아이디 또는 비밀번호가 맞지 않습니다 (${fails}/${MAX_FAILS})`);
+      throw err(401, '아이디 또는 비밀번호가 맞지 않습니다');
     }
     // 비밀번호는 맞음 — 계정 상태 확인
     const block = loginBlock(row);
@@ -507,7 +481,6 @@ function attach(app, db) {
     const b = req.body || {};
     const m = {};
     for (const k of LM.METHODS) if (b[k] !== undefined) m[k] = !!b[k];
-    if (b.device_days !== undefined) LM.setDeviceDays(db, req.user.id, ag, b.device_days); // 이 컴퓨터 기억 기간 (365일보다 길게는 안 됨)
     const before = LM.get(db, ag);
     const after = LM.set(db, req.user.id, ag, m);
     log(req.user.login_id, req.user.id, true, `login_methods:${ag}:${LM.METHODS.filter((k) => before[k] !== after[k]).map((k) => `${k}=${after[k] ? 1 : 0}`).join(',') || '그대로'}`, req.ip || '');

@@ -83,11 +83,11 @@ const logSetting = (db, agencyId, key, before, after, who) =>
   db.prepare(`INSERT INTO agency_settings_log (agency_id, key, before, after, by_login) VALUES (?,?,?,?,?)`).run(Number(agencyId) || 0, key, JSON.stringify(before), JSON.stringify(after), who || null);
 
 // ---------- 이 컴퓨터 기억 기간 (2026-12-10 사장님: 기본 365일 · 대리점이 더 짧게만 · 바꾼 기록) ----------
-const DEVICE_KEY = 'device_days', DEVICE_MAX = 365;
+const DEVICE_KEY = 'device_days', DEVICE_MAX = 36500;
 function deviceDays(db, agencyId) {
   const r = db.prepare(`SELECT value FROM agency_settings WHERE agency_id = ? AND key = ?`).get(Number(agencyId) || 0, DEVICE_KEY);
   const n = r ? Math.floor(Number(r.value)) : NaN;
-  return n >= 1 && n <= DEVICE_MAX ? n : DEVICE_MAX;
+  return DEVICE_MAX; // 사장님 결정 2026-12-11: 기억 기간 제한 없음 · 대리점이 줄이는 기능 없음
 }
 const deviceDaysFor = (db, u) => deviceDays(db, agencyOf(db, u));
 function setDeviceDays(db, user, agencyId, days) {

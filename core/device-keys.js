@@ -19,12 +19,10 @@
 const crypto = require('crypto');
 
 const COOKIE = process.env.CLO_DK_COOKIE || 'clo_dk'; // 클로 로그인: 스텝(step_dk)과 이름을 나눔
-// 기간 (2026-12-10 사장님): 기본 365일(한공구와 같음) · 대리점 설정에서 더 짧게만 · 쓸 때마다 연장. 값은 core/login-methods 한 곳에서.
-const MAX_DAYS = 365;
-function daysFor(db, userId) {
-  try { const n = require('./login-methods').deviceDaysFor(db, userId); return n >= 1 && n <= MAX_DAYS ? n : MAX_DAYS; } catch { return MAX_DAYS; }
-}
-const MAX_PER_USER = 20;
+// 기간 (사장님 결정 2026-12-11): 제한 없음 · 대리점이 줄이는 기능 없음 · 기기 수 제한 없음 · 비밀번호 바뀌어도 안 끊음.
+// 날짜 칸이 필요해 100년으로 둠(브라우저 쿠키는 쓸 때마다 다시 심음).
+const MAX_DAYS = 36500;
+function daysFor() { return MAX_DAYS; }
 
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 const pwSig = (hash) => sha('pw:' + (hash || ''));
@@ -61,9 +59,6 @@ const revokeRow = (db, id, why) => db.prepare(`UPDATE auth_devices SET revoked_a
 function issue(db, userId, ua) {
   const u = userOf(db, userId);
   if (!u || !u.active) fail(403, '사용할 수 없는 계정입니다');
-  // 너무 많으면 오래된 것부터 끊음
-  const live = db.prepare(`SELECT id FROM auth_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY COALESCE(last_used_at, created_at) DESC`).all(u.id);
-  for (const d of live.slice(MAX_PER_USER - 1)) revokeRow(db, d.id, '기기가 너무 많음');
   const token = crypto.randomBytes(32).toString('base64url');
   const r = db.prepare(`INSERT INTO auth_devices (user_id, name, token_hash, pw_sig, last_used_at, expires_at) VALUES (?, ?, ?, ?, datetime('now','localtime'), datetime('now','localtime', ?))`)
     .run(u.id, deviceName(ua), sha(token), pwSig(u.password_hash), `+${daysFor(db, u.id)} days`);
@@ -77,12 +72,9 @@ function use(db, token, block) {
   if (t.length < 20 || t.length > 200) fail(401, '기억한 로그인 정보가 없습니다. 다시 로그인해 주세요');
   const d = db.prepare(`SELECT *, (expires_at <= datetime('now','localtime')) AS expired FROM auth_devices WHERE token_hash = ?`).get(sha(t));
   if (!d || d.revoked_at) fail(401, '이 컴퓨터 기억이 끊겼습니다. 다시 로그인해 주세요');
-  if (d.expired) { revokeRow(db, d.id, '기간 지남'); fail(401, '기억 기간이 지났습니다. 다시 로그인해 주세요'); }
   const u = userOf(db, d.user_id);
   if (!u) { revokeRow(db, d.id, '계정 없음'); fail(401, '계정을 찾을 수 없습니다'); }
   const days = daysFor(db, u.id);
-  if (db.prepare(`SELECT ? <= datetime('now','localtime', ?) AS old`).get(d.last_used_at || d.created_at, `-${days} days`).old) { revokeRow(db, d.id, '기간 지남'); fail(401, '기억 기간이 지났습니다. 다시 로그인해 주세요'); }
-  if (pwSig(u.password_hash) !== d.pw_sig) { revokeRow(db, d.id, '비밀번호 바뀜'); fail(401, '비밀번호가 바뀌어 이 컴퓨터 기억이 끊겼습니다. 다시 로그인해 주세요'); }
   const b = block ? block(u) : (!u.active ? { message: '사용이 중지된 계정입니다' } : null);
   if (b) { if (!u.locked) revokeRow(db, d.id, '쓸 수 없는 계정'); fail(403, b.message); }
   db.prepare(`UPDATE auth_devices SET last_used_at = datetime('now','localtime'), expires_at = datetime('now','localtime', ?) WHERE id = ?`).run(`+${days} days`, d.id);
@@ -93,14 +85,11 @@ function revokeToken(db, token, why = '로그아웃') {
   const d = db.prepare(`SELECT id FROM auth_devices WHERE token_hash = ?`).get(sha(String(token || '')));
   return d ? revokeRow(db, d.id, why) : 0;
 }
-// 내 기억한 컴퓨터 (열쇠 · 해시는 안 줌). 비밀번호가 바뀐 뒤의 옛 열쇠는 여기서 정리
+// 내 기억한 컴퓨터 (열쇠 · 해시는 안 줌)
 function list(db, userId, currentToken) {
-  const u = db.prepare(`SELECT password_hash FROM auth_users WHERE id = ?`).get(userId);
-  db.prepare(`UPDATE auth_devices SET revoked_at = datetime('now','localtime'), revoked_why = '비밀번호 바뀜' WHERE user_id = ? AND revoked_at IS NULL AND pw_sig != ?`).run(userId, pwSig(u && u.password_hash));
   const cur = currentToken ? sha(currentToken) : null;
   return db.prepare(`SELECT id, name, created_at, last_used_at, expires_at, token_hash FROM auth_devices
-    WHERE user_id = ? AND revoked_at IS NULL AND expires_at > datetime('now','localtime')
-      AND COALESCE(last_used_at, created_at) > datetime('now','localtime', ?) ORDER BY COALESCE(last_used_at, created_at) DESC`).all(userId, `-${daysFor(db, userId)} days`)
+    WHERE user_id = ? AND revoked_at IS NULL ORDER BY COALESCE(last_used_at, created_at) DESC`).all(userId)
     .map(({ token_hash, ...r }) => ({ ...r, this_device: token_hash === cur }));
 }
 function revokeOne(db, userId, id) {

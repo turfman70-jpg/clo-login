@@ -56,11 +56,12 @@ test('사장님 계정 10001 · 클로컴퍼니관리자 · 처음 비밀번호 
   assert.strictEqual((me.user || me).role, '클로컴퍼니관리자');
 });
 
-test('틀린 비밀번호 거절', async () => {
-  assert.strictEqual((await 브라우저().로그인('clo', 'x' + 비번.clo, false)).status, 401);
+test('틀린 비밀번호 거절 · 잠금 없음(10번 틀려도 맞으면 들어감 · 사장님 2026-12-11)', async () => {
+  for (let i = 0; i < 10; i++) assert.strictEqual((await 브라우저().로그인('clo', 'x' + 비번.clo, false)).status, 401);
+  assert.strictEqual((await 브라우저().로그인('clo', 비번.clo, false)).status, 200);
 });
 
-test('이 컴퓨터 기억 365일 · 세션 없이 다시 들어감', async () => {
+test('이 컴퓨터 기억 끝 없음 · 세션 없이 다시 들어감', async () => {
   const b = 브라우저();
   const r = await b.로그인('clo', 비번.clo, true);
   const dk = r.headers.getSetCookie().find((c) => c.startsWith('clo_dk='));
@@ -72,14 +73,14 @@ test('이 컴퓨터 기억 365일 · 세션 없이 다시 들어감', async () =
   assert.strictEqual((await b.f('/api/auth/me')).status, 200);
 });
 
-test('로그인 방식 기본 B+C · 기억 기간 365', async () => {
+test('로그인 방식 기본 B+C · 기억 기간 제한 없음', async () => {
   const b = 브라우저();
   await b.로그인('clo', 비번.clo, false);
   const r = await b.f('/api/auth/login-methods');
   assert.strictEqual(r.status, 200);
   const d = await r.json();
   assert.strictEqual(d.methods.B, true); assert.strictEqual(d.methods.C, true); assert.strictEqual(d.methods.A, false);
-  assert.strictEqual(Number(d.device_days), 365);
+  assert.strictEqual(Number(d.device_days), 36500);
 });
 
 test('토큰 발급 → 확인(같은 PC) → 로그아웃하면 무효', async () => {

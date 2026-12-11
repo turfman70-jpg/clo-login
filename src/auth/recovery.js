@@ -9,25 +9,15 @@ const keys = require('./keys');
 
 const REQ_TTL_MS = 30 * 60e3;
 const MAX_TRIES = 5;
-const IP_WINDOW_MS = 15 * 60e3;
-const IP_LIMIT = 30;
 
 const digits = (v) => String(v || '').replace(/\D/g, '');
 const maskPhone = (d) => (d.length >= 8 ? `${d.slice(0, 3)}-****-${d.slice(-4)}` : '등록 번호');
 // 아이디는 앞 3글자만 보여 준다 (한공구 maskId 와 같은 규칙)
 const maskId = (s) => { s = String(s || ''); return s.length <= 3 ? s[0] + '*'.repeat(Math.max(s.length - 1, 1)) : s.slice(0, 3) + '*'.repeat(s.length - 3); };
 
+// IP 횟수 제한 없음 (사장님 결정 2026-12-11 · 세션이 만든 규정 삭제) — 쓰는 곳을 그대로 두려고 통과만 시킴
 function makeIpLimit() {
-  const buckets = new Map();
-  return (name) => (req, res, next) => {
-    const key = `${name}|${req.ip}`, now = Date.now();
-    let b = buckets.get(key);
-    if (!b || now - b.at > IP_WINDOW_MS) b = { at: now, n: 0 };
-    b.n++; buckets.set(key, b);
-    if (buckets.size > 20000) for (const [k, v] of buckets) if (now - v.at > IP_WINDOW_MS) buckets.delete(k);
-    if (b.n > IP_LIMIT) return res.status(429).json({ error: '시도 횟수가 너무 많습니다. 15분 뒤에 다시 시도해 주세요' });
-    next();
-  };
+  return () => (req, res, next) => next();
 }
 
 // 포트원 서버에 본인인증 결과를 직접 물어본다 (화면이 보낸 값은 믿지 않음)
