@@ -416,6 +416,50 @@ function attach(app, db) {
     return who;
   }));
 
+  // 스텝 → 조직 · FC 받기 (세션 D · 2026-12-11, 스텝 src/auth/clo-mode.js 의 syncOnce 가 바뀔 때만 보냄)
+  // 같은 PC면 그냥, 아니면 X-Clo-Secret(aud=step). 로그인에 필요한 칸만 받고, 나머지 칸(생년월일 · 주소 · 계좌 등)은 비움.
+  // use_mysolve(마이설계 사용)는 클로 로그인이 원본이라 그대로 둠.
+  const SYNC_OK = {
+    org_units: ['id', 'code', 'name', 'level', 'type', 'parent_id', 'manager_id', 'status', 'agency_id'],
+    agents: ['id', 'emp_no', 'name', 'phone', 'org_unit_id', 'position', 'status', 'planner_code', 'agency_id'],
+    system_agencies: ['id', 'name', 'kind', 'root_unit_id', 'agent_id', 'admin_user_id'],
+  };
+  const SYNC_SETTINGS = ['company_agency_id', 'company_name', 'split_from'];
+  r.post('/sync/org', awrap((req) => {
+    if (!isLocal(req) && !서버비밀(req, 'step')) throw err(404, '없는 주소입니다');
+    const b = req.body || {};
+    const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+    const cols = (t) => new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
+    const counts = {};
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('BEGIN');
+    try {
+      const keepMysolve = has('org_units') && cols('org_units').has('use_mysolve')
+        ? new Map(db.prepare('SELECT id, use_mysolve FROM org_units').all().map((x) => [x.id, x.use_mysolve])) : null;
+      for (const [t, ok] of Object.entries(SYNC_OK)) {
+        if (!Array.isArray(b[t]) || !has(t)) continue;
+        const c = cols(t), use = ok.filter((x) => c.has(x));
+        db.exec(`DELETE FROM ${t}`);
+        const ins = db.prepare(`INSERT INTO ${t} (${use.map((x) => `"${x}"`).join(',')}) VALUES (${use.map(() => '?').join(',')})`);
+        for (const row of b[t]) ins.run(...use.map((x) => (row[x] === undefined ? null : row[x])));
+        counts[t] = b[t].length;
+      }
+      if (keepMysolve && Array.isArray(b.org_units)) {
+        const up = db.prepare('UPDATE org_units SET use_mysolve = ? WHERE id = ?');
+        for (const [id, v] of keepMysolve) up.run(v ?? 0, id);
+      }
+      if (Array.isArray(b.step_settings) && has('step_settings')) {
+        const up = db.prepare(`INSERT INTO step_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+        const del = db.prepare('DELETE FROM step_settings WHERE key = ?');
+        const got = new Map(b.step_settings.filter((x) => x && SYNC_SETTINGS.includes(x.key)).map((x) => [x.key, x.value]));
+        for (const k of SYNC_SETTINGS) { if (got.has(k)) up.run(k, String(got.get(k))); else del.run(k); }
+      }
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw err(400, '조직 받기 실패: ' + e.message); }
+    finally { db.exec('PRAGMA foreign_keys = ON'); }
+    return { ok: true, counts };
+  }));
+
   r.post('/logout', awrap((req, res) => {
     const token = parseCookies(req.headers.cookie)[COOKIE];
     if (token) db.prepare(`DELETE FROM auth_sessions WHERE token_hash = ?`).run(sha256(token));
