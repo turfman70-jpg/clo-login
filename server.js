@@ -54,22 +54,7 @@ const 사장님아이디 = require('./core/login-rules').current().owner_id; // 
   console.log('[클로 로그인] 환경 비밀번호:', 환경상태);
 })();
 
-// 로그인 확인용 시험 계정 (사장님 2026-12-11 '시험 기간에도 로그인 그대로 · 시험 계정으로 웹에서 확인'). 환경값이 다 있을 때만 만듦 · 켤 때마다 비밀번호 맞춤.
-//   CLO_CHECK_ID(아이디) · TEST_CHECK_PASSWORD(비밀번호) · CLO_CHECK_ROLE(역할). 셋 중 하나라도 없으면 아무것도 안 함.
-(function 시험계정() {
-  const id = String(process.env.CLO_CHECK_ID || '').trim(), pwv = String(process.env.TEST_CHECK_PASSWORD || '').trim(), role = String(process.env.CLO_CHECK_ROLE || '').trim();
-  if (!id || !pwv || !role) return;
-  const pwLib = require('./src/auth/password');
-  const bad = pwLib.checkStrength(pwv); if (bad) { 환경상태[id] = 'TEST_CHECK_PASSWORD 가 규칙에 안 맞아 시험 계정을 안 만듦'; return; }
-  if (!Object.values(auth.ROLES).includes(role)) { 환경상태[id] = 'CLO_CHECK_ROLE 이 없는 역할이라 안 만듦'; return; }
-  if (id === 사장님아이디) return;
-  const h = pwLib.hashSync(pwv);
-  const 표시이름 = '테스트 ID'; // 사장님 2026-12-11: 계정 · 직원 목록에 '테스트 ID'로
-  const ex = db.prepare('SELECT id FROM auth_users WHERE login_id = ?').get(id);
-  if (ex) db.prepare("UPDATE auth_users SET password_hash = ?, role = ?, display_name = ?, active = 1, updated_at = datetime('now','localtime') WHERE id = ?").run(h, role, 표시이름, ex.id);
-  else db.prepare('INSERT INTO auth_users (login_id, password_hash, display_name, role, must_change_pw) VALUES (?, ?, ?, ?, 0)').run(id, h, 표시이름, role);
-  환경상태[id] = '시험 계정 ' + role;
-})();
+// (Render 칸으로 시험 계정을 만들던 길은 지움 · 사장님 2026-12-11 "직원은 직원 등록으로, 고객은 회원 가입으로")
 
 app.use((req, res) => res.status(404).json({ error: '없는 주소입니다' }));
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
