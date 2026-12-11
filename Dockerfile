@@ -8,8 +8,8 @@ COPY . .
 ENV NODE_ENV=production
 ENV CLO_DB=/srv/data/clo-login.db
 ENV STEP_COOKIE_SECURE=1
-# 로그인 확인용 시험 계정 (사장님 2026-12-11: 아이디 test1 · 클로 컴퍼니 직원 · 비밀번호는 사장님이 Render 칸 TEST_CHECK_PASSWORD 에 직접)
-ENV CLO_CHECK_ID=test1
+# 로그인 확인용 시험 계정 (사장님 2026-12-11: 아이디 aaaa147* (사장님 말씀 그대로) · 클로 컴퍼니 직원 · 비밀번호는 사장님이 Render 칸 TEST_CHECK_PASSWORD 에 직접)
+ENV CLO_CHECK_ID=aaaa147*
 ENV CLO_CHECK_ROLE=클로컴퍼니관리자
 EXPOSE 10000
 CMD ["node", "server.js"]
