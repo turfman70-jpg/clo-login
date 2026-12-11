@@ -34,7 +34,8 @@ module.exports = function 클로프로지키기(db, ROLES, opt = {}) {
     기억.set(k, { 때: Date.now(), 나 });
     return 나;
   }
-  const 가진 = (나, 키) => 나.대표 === true || (Array.isArray(나.화면) && 나.화면.includes(키));
+  // 판단은 창고 33 나키막기와 같음 (대표는 늘 통과 · 화면 키 또는 나[키] === true)
+  const 나키막기 = (나, 키) => (나 && (나.대표 === true || (Array.isArray(나.화면) && 나.화면.includes(String(키))) || 나[키] === true) ? null : { status: 403, code: 'no_screen', 키: String(키) });
   return async (req, res, next) => {
     try {
       if (!req.user || req.user.role !== ROLES.CLO || req.user.login_id === LR.current().owner_id) return next();
@@ -42,10 +43,9 @@ module.exports = function 클로프로지키기(db, ROLES, opt = {}) {
       if (!길) return next();
       let 나;
       try { 나 = await 묻기(req); } catch (e) { return res.status(503).json({ error: '클로 프로 화면 권한을 확인할 수 없어 막았어요. 잠시 뒤 다시 해 주세요', code: 'clo_pro_down' }); }
-      if (나.대표 === true) return next();
-      if (길.들어가기) return 나.들어가기 === true ? next() : res.status(403).json({ error: '다른 프로그램 들어가기는 사장님이 지정한 사람만 할 수 있어요', code: 'no_entry' });
-      if (!가진(나, 길.메뉴)) return res.status(403).json({ error: '이 메뉴는 사장님이 지정한 사람만 볼 수 있어요', code: 'no_screen' });
-      if (길.고침 && 나.고치기 !== true) return res.status(403).json({ error: '고치기 · 새로 만들기는 사장님이 지정한 사람만 할 수 있어요', code: 'no_edit' });
+      if (길.들어가기) return !나키막기(나, '들어가기') ? next() : res.status(403).json({ error: '다른 프로그램 들어가기는 사장님이 지정한 사람만 할 수 있어요', code: 'no_entry' });
+      if (나키막기(나, 길.메뉴)) return res.status(403).json({ error: '이 메뉴는 사장님이 지정한 사람만 볼 수 있어요', code: 'no_screen' });
+      if (길.고침 && 나키막기(나, '고치기')) return res.status(403).json({ error: '고치기 · 새로 만들기는 사장님이 지정한 사람만 할 수 있어요', code: 'no_edit' });
       next();
     } catch (e) { next(e); }
   };
