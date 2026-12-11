@@ -68,14 +68,16 @@ function verify(db, token, { aud } = {}) {
   const sessions = db.prepare(`SELECT s.token_hash FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
     WHERE s.user_id = ? AND s.expires_at > datetime('now','localtime') AND u.active = 1`).all(p.uid);
   if (!sessions.some((s) => sidTag(s.token_hash) === p.sid)) return null;
-  const u = db.prepare(`SELECT u.id, u.login_id, u.role, u.agent_id, COALESCE(u.display_name, a.name, u.login_id) AS name, a.emp_no, a.position, a.planner_code, a.status AS agent_status
+  const u = db.prepare(`SELECT u.id, u.login_id, u.role, u.agent_id, COALESCE(u.display_name, a.name, u.login_id) AS name, a.emp_no, a.position, a.planner_code, a.status AS agent_status, u.org_site, u.org_grade, u.org_duty, u.org_dept
     FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.id = ?`).get(p.uid);
   if (!u || u.agent_status === '해촉' || u.agent_status === '퇴사') return null;
   let mysolve = null, agencyId = null;
   try { const m = require('./mysolve-access').forUser(db, u.id); mysolve = { allowed: m.allowed, window: m.window, scope: m.scope }; } catch { /* 조직 표 없음 */ }
   try { agencyId = require('./login-methods').agencyOf(db, u.id); } catch { /* */ }
   return { user_id: u.id, login_id: u.login_id, name: u.name, role: u.role, agent_id: u.agent_id ?? null, emp_no: u.emp_no || null,
-    position: u.position || null, planner_code: u.planner_code || null, agency_id: agencyId, mysolve, aud: p.aud, exp: p.exp };
+    position: u.position || null, planner_code: u.planner_code || null, agency_id: agencyId, mysolve,
+    org: { 사업장: u.org_site || null, 직급: u.org_grade || null, 직책: u.org_duty || null, 부서: u.org_dept || null },   // 직원 등록(창고 31) · 화면 권한(33) 판단용 4칸만
+    aud: p.aud, exp: p.exp };
 }
 
 // 한공구 middleware/auth.js(requireAuth: Authorization: Bearer <JWT>) 자리 — 헤더에서 토큰을 꺼내 확인. express 없이 req 모양만 씀

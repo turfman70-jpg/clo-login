@@ -71,7 +71,7 @@ test('틀린 비밀번호 거절 · 잠금 없음(10번 틀려도 맞으면 들�
 test('직원 등록: 처음 비밀번호 = 아이디 · 바꾸기 전엔 다른 곳 못 감 · 바꾸면 씀 · 초기화는 다시 아이디로 (사장님 2026-12-11)', async () => {
   const b = 브라우저();
   assert.strictEqual((await b.로그인('10001', 비번.admin, false)).status, 200);
-  const 만듦 = await b.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'staff9a', display_name: '테스트 ID', role: '클로컴퍼니관리자', first_pw_is_id: true }) });
+  const 만듦 = await b.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'staff9a', display_name: '테스트 ID', role: '클로컴퍼니관리자', first_pw_is_id: true, org_site: '본사', org_grade: '대리' }) });
   assert.strictEqual(만듦.status, 200, await 만듦.clone().text());
   const 계정 = await 만듦.json();
   assert.ok(!계정.temp_password);
@@ -97,6 +97,16 @@ test('직원 등록: 처음 비밀번호 = 아이디 · 바꾸기 전엔 다른 
   const s3 = 브라우저();
   assert.strictEqual((await s3.로그인('staff9a', 'staff9a', false)).status, 200);
   assert.strictEqual((await (await s3.f('/api/auth/me')).json()).must_change_pw, true);
+  // 사업장 · 직급 4칸: 같은 PC 에서 staff-org · 고치기 · 데이터 관리 계정 목록
+  let 조 = await (await fetch(URL0 + '/api/auth/staff-org?aud=mysolve')).json();
+  assert.deepStrictEqual(조.find((x) => x.아이디 === 'staff9a'), { 아이디: 'staff9a', 이름: '테스트 ID', 역할: '클로컴퍼니관리자', 사용: true, 사업장: '본사', 직급: '대리', 직책: null, 부서: null });
+  assert.strictEqual((await b.f(`/api/auth/users/${계정.id}`, { method: 'PUT', body: JSON.stringify({ org_grade: '과장', org_dept: '영업' }) })).status, 200);
+  조 = await (await fetch(URL0 + '/api/auth/staff-org?aud=mysolve')).json();
+  assert.strictEqual(조.find((x) => x.아이디 === 'staff9a').직급, '과장');
+  assert.strictEqual(조.find((x) => x.아이디 === 'staff9a').사업장, '본사');
+  const 계정들 = await (await b.f('/api/auth/accounts')).json();
+  assert.strictEqual(계정들.계정.find((x) => x.아이디 === 'staff9a').부서, '영업');
+  assert.strictEqual((await (await s3.f('/api/auth/me')).json()).org.직급, '과장');
   // 규칙 한곳: GET /api/auth/rules 에 보이고 · 끄면 막지 않음 · 다시 켬
   assert.strictEqual((await (await b.f('/api/auth/rules')).json()).규칙.first_pw_is_id, true);
   assert.strictEqual((await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ first_pw_is_id: false }) })).status, 200);

@@ -37,7 +37,8 @@ module.exports = function 데이터길(app, db, ROLES) {
   });
 
   app.get('/api/auth/accounts', 관리자만, (req, res) => {
-    const rows = db.prepare(`SELECT id, login_id, display_name, role, active, last_login_at, created_at FROM auth_users ORDER BY active DESC, role, login_id`).all();
-    res.json({ 계정: rows.map((r) => ({ id: r.id, 아이디: r.login_id, 이름: r.display_name || null, 역할: r.role, 상태: r.active ? '사용 중' : '중지', 마지막로그인: r.last_login_at || null, 만든날: r.created_at || null })) });
+    const rows = db.prepare(`SELECT id, login_id, display_name, role, active, last_login_at, created_at, org_site, org_grade, org_duty, org_dept FROM auth_users ORDER BY active DESC, role, login_id`).all();
+    res.json({ 계정: rows.map((r) => ({ id: r.id, 아이디: r.login_id, 이름: r.display_name || null, 역할: r.role, 상태: r.active ? '사용 중' : '중지', 마지막로그인: r.last_login_at || null, 만든날: r.created_at || null,
+      사업장: r.org_site || null, 직급: r.org_grade || null, 직책: r.org_duty || null, 부서: r.org_dept || null })) });   // 직원 등록 4칸 (2026-12-11)
   });
 };

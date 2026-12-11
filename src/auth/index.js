@@ -140,7 +140,7 @@ function migrateRoleCheck(db) {
 // ---------- 사용자 정보 ----------
 function loadUser(db, userId) {
   return db.prepare(`
-    SELECT u.id, u.login_id, u.display_name, u.role, u.agent_id, u.agency_id, u.active, u.must_change_pw, u.first_pw, u.last_login_at,
+    SELECT u.id, u.login_id, u.display_name, u.role, u.agent_id, u.agency_id, u.active, u.must_change_pw, u.first_pw, u.last_login_at, u.org_site, u.org_grade, u.org_duty, u.org_dept,
            a.name AS agent_name, a.position AS agent_position, a.status AS agent_status,
            a.org_unit_id, o.name AS org_name
       FROM auth_users u
@@ -166,7 +166,8 @@ function publicMe(db, u, reqUser) {
     org_unit_id: u.org_unit_id ?? null, org_name: u.org_name || null,
     agentIds: reqUser.agentIds, orgUnitIds: reqUser.orgUnitIds,
     agency_id: reqUser.agency_id, view_agency_id: reqUser.view_agency_id, tenant: reqUser.tenant, tenant_on: reqUser.tenantOn,
-    must_change_pw: !!u.first_pw && LR.current().first_pw_is_id && u.login_id !== LR.current().owner_id, last_login_at: u.last_login_at,   // 직원 등록 처음 비밀번호(= 아이디) 상태만 바꾸기 전엔 못 씀 (2026-12-11 사장님) · 다른 계정은 강제하지 않음
+    must_change_pw: !!u.first_pw && LR.current().first_pw_is_id && u.login_id !== LR.current().owner_id, last_login_at: u.last_login_at,
+    org: { 사업장: u.org_site || null, 직급: u.org_grade || null, 직책: u.org_duty || null, 부서: u.org_dept || null },   // 직원 등록 처음 비밀번호(= 아이디) 상태만 바꾸기 전엔 못 씀 (2026-12-11 사장님) · 다른 계정은 강제하지 않음
     mysolve: (() => { const m = mysolve.forUser(db, u.id); return { allowed: m.allowed, window: m.window, scope: m.scope, position: m.position, emp_no: m.emp_no, planner_code: m.planner_code, agent_name: m.agent_name, agency_id: m.agency_id, agency_name: m.agency_name }; })(),
   };
 }
@@ -178,6 +179,8 @@ function attach(app, db) {
   if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((c) => c.name === 'phone')) db.exec(`ALTER TABLE auth_users ADD COLUMN phone TEXT`);
   // 처음 비밀번호 = 아이디 (직원 등록 · 창고 31 · 2026-12-11 사장님): 1 이면 새 비밀번호로 바꾸기 전엔 /me · /password · /logout 말고는 못 씀
   if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((c) => c.name === 'first_pw')) db.exec(`ALTER TABLE auth_users ADD COLUMN first_pw INTEGER NOT NULL DEFAULT 0`);
+  // 직원 등록(창고 31) · 화면 권한(33) 판단용 4칸만 — 사업장 · 직급 · 직책 · 부서 (생년월일 · 주소 · 연락처 같은 개인정보는 넣지 않음 · 2026-12-11)
+  for (const c of ['org_site', 'org_grade', 'org_duty', 'org_dept']) if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE auth_users ADD COLUMN ${c} TEXT`);
   if (!db.prepare(`PRAGMA table_info(auth_sessions)`).all().some((c) => c.name === 'login_how')) db.exec(`ALTER TABLE auth_sessions ADD COLUMN login_how TEXT`);
   DK.ensure(db); // 이 컴퓨터 기억(auth_devices)
   T.ensure(db);  // auth_users.agency_id · auth_sessions.view_agency_id · 클로 열람 기록 (비어 있는 계정 대리점 채우기)
@@ -408,6 +411,13 @@ function attach(app, db) {
       return a === aud && v.length >= 16 && v.length === g.length && crypto.timingSafeEqual(v, g);
     });
   };
+  // 직원 사업장 · 직급 · 직책 · 부서 (화면 권한 창고 33 이 '누가 누구 아래인가'를 판단) — 토큰 확인과 같은 길: 같은 PC 또는 X-Clo-Secret(aud) · 새 비밀값 없음
+  //   GET /api/auth/staff-org?aud=mysolve → [{ 아이디, 이름, 역할, 사용, 사업장, 직급, 직책, 부서 }] (4칸 중 하나라도 있는 계정만 · 개인정보 없음)
+  r.get('/staff-org', awrap((req) => {
+    if (!isLocal(req) && !서버비밀(req, String(req.query.aud || ''))) throw err(404, '없는 주소입니다');
+    return db.prepare(`SELECT login_id, display_name, role, active, org_site, org_grade, org_duty, org_dept FROM auth_users WHERE COALESCE(org_site, org_grade, org_duty, org_dept) IS NOT NULL ORDER BY login_id`).all()
+      .map((r) => ({ 아이디: r.login_id, 이름: r.display_name || null, 역할: r.role, 사용: !!r.active, 사업장: r.org_site, 직급: r.org_grade, 직책: r.org_duty, 부서: r.org_dept }));
+  }));
   r.post('/token/verify', awrap((req) => {
     if (!isLocal(req) && !서버비밀(req, String((req.body || {}).aud || ''))) throw err(404, '없는 주소입니다');
     const b = req.body || {};
@@ -615,14 +625,17 @@ function attach(app, db) {
     const 처음아이디 = !!b.first_pw_is_id && LR.current().first_pw_is_id && String(b.login_id) !== LR.current().owner_id;   // 규칙 한곳(core/login-rules.js first_pw_is_id) · 사장님 아이디는 빼고
     let temp = null, password = 처음아이디 ? String(b.login_id) : b.password;
     if (처음아이디) { /* 아이디 그대로 · 바꾸기 전엔 못 씀 */ } else if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
-    const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id, first_pw) VALUES (?,?,?,?,?,?,1,?,?)`)
-      .run(String(b.login_id), await pw.hash(password), b.display_name || null, b.role, agent_id, normPhone(b.phone), agency_id, 처음아이디 ? 1 : 0);
+    const o = 조직칸(b, {});
+    const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id, first_pw, org_site, org_grade, org_duty, org_dept) VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?)`)
+      .run(String(b.login_id), await pw.hash(password), b.display_name || null, b.role, agent_id, normPhone(b.phone), agency_id, 처음아이디 ? 1 : 0, o.org_site, o.org_grade, o.org_duty, o.org_dept);
     const row = db.prepare(`${USER_SQL} WHERE u.id = ?`).get(rr.lastInsertRowid);
     if (temp) LM.logTemp(db, { userId: row.id, issuer: req.user.id, how: '새 계정', ip: req.ip });
     return temp ? { ...row, temp_password: temp } : row;
   }));
 
-  // { role?, agent_id?, display_name?, active? }
+  // 직원 등록(창고 31)이 넘기는 4칸 { org_site, org_grade, org_duty, org_dept } — 안 넘긴 칸은 그대로
+  const 조직칸 = (b, cur) => Object.fromEntries(['org_site', 'org_grade', 'org_duty', 'org_dept'].map((k) => [k, b[k] === undefined ? (cur[k] ?? null) : (String(b[k] || '').trim().slice(0, 60) || null)]));
+  // { role?, agent_id?, display_name?, active?, org_site?, org_grade?, org_duty?, org_dept? }
   r.put('/users/:id', ...admin, awrap((req) => {
     const id = Number(req.params.id);
     const cur = db.prepare(`SELECT * FROM auth_users WHERE id = ?`).get(id);
@@ -645,8 +658,9 @@ function attach(app, db) {
       throw err(400, '마지막 본사관리자 계정은 역할을 바꾸거나 중지할 수 없습니다');
     if (cur.role === ROLES.CLO && cur.active && (next.role !== ROLES.CLO || !next.active) && activeOf(ROLES.CLO, id) === 0)
       throw err(400, '마지막 클로 컴퍼니 관리자 계정은 역할을 바꾸거나 중지할 수 없습니다');
-    db.prepare(`UPDATE auth_users SET role=?, agent_id=?, display_name=?, active=?, phone=?, updated_at=datetime('now','localtime') WHERE id=?`)
-      .run(next.role, next.agent_id, next.display_name, next.active, next.phone, id);
+    const o = 조직칸(b, cur);
+    db.prepare(`UPDATE auth_users SET role=?, agent_id=?, display_name=?, active=?, phone=?, org_site=?, org_grade=?, org_duty=?, org_dept=?, updated_at=datetime('now','localtime') WHERE id=?`)
+      .run(next.role, next.agent_id, next.display_name, next.active, next.phone, o.org_site, o.org_grade, o.org_duty, o.org_dept, id);
     // 역할·연결·사용 여부가 바뀌면 기존 로그인은 끊는다
     if (next.role !== cur.role || next.agent_id !== cur.agent_id || next.active !== cur.active)
       db.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).run(id);
