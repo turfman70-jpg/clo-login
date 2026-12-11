@@ -399,6 +399,26 @@ function attach(app, db) {
     system_agencies: ['id', 'name', 'kind', 'root_unit_id', 'agent_id', 'admin_user_id'],
   };
   const SYNC_SETTINGS = ['company_agency_id', 'company_name', 'split_from'];
+
+  // 스텝 대리점 승인 → 맨 위 관리자 계정 (세션 D · 2026-12-11, 세션 E 요청). 클로 컴퍼니 관리자 로그인(clo_sid)으로만.
+  // 몸통 { login_id, role?(본사관리자|조직장), agent_id?, agency_id, display_name?, phone?(휴대폰), methods?, open_unit_id? }
+  // 대리점은 '지금 보는 대리점'이 아니라 몸통의 agency_id. open_unit_id 가 있으면 그 맨 위 조직의 마이설계 첫 켜기도 같이.
+  // 조직 · FC 는 먼저 /sync/org 로 와 있어야 함. 돌려줌 { id, login_id, role, agent_id, agency_id, temp_password(한 번만), methods, mysolve }
+  r.post('/approvals/account', requireLogin, awrap((req) => {
+    const b = req.body || {};
+    const agencyId = Number(b.agency_id) || 0;
+    if (!agencyId) throw err(400, '대리점 번호(agency_id)가 필요합니다');
+    if (T.on(db) && !db.prepare('SELECT 1 FROM system_agencies WHERE id = ?').get(agencyId)) throw err(400, '클로 로그인에 아직 없는 대리점입니다 — 조직을 먼저 보내 주세요');
+    const made = LM.createAgencyAdmin(db, req.user.id, { ...b, agency_id: agencyId, ip: req.ip });
+    let ms = null;
+    if (b.open_unit_id != null && b.open_unit_id !== '') {
+      try { ms = mysolve.openRoot(db, req.user.id, Number(b.open_unit_id)); }
+      catch (e) { ms = { on: false, error: e.message }; }
+    }
+    const u = db.prepare('SELECT id, login_id, role, agent_id, agency_id FROM auth_users WHERE id = ?').get(made.user_id);
+    return { ...u, temp_password: made.temp_password, methods: made.methods, first_login: made.first_login, mysolve: ms };
+  }));
+
   r.post('/sync/org', awrap((req) => {
     if (!isLocal(req) && !서버비밀(req, 'step')) throw err(404, '없는 주소입니다');
     const b = req.body || {};
