@@ -140,7 +140,7 @@ function migrateRoleCheck(db) {
 // ---------- 사용자 정보 ----------
 function loadUser(db, userId) {
   return db.prepare(`
-    SELECT u.id, u.login_id, u.display_name, u.role, u.agent_id, u.agency_id, u.active, u.must_change_pw, u.last_login_at,
+    SELECT u.id, u.login_id, u.display_name, u.role, u.agent_id, u.agency_id, u.active, u.must_change_pw, u.first_pw, u.last_login_at,
            a.name AS agent_name, a.position AS agent_position, a.status AS agent_status,
            a.org_unit_id, o.name AS org_name
       FROM auth_users u
@@ -166,7 +166,7 @@ function publicMe(db, u, reqUser) {
     org_unit_id: u.org_unit_id ?? null, org_name: u.org_name || null,
     agentIds: reqUser.agentIds, orgUnitIds: reqUser.orgUnitIds,
     agency_id: reqUser.agency_id, view_agency_id: reqUser.view_agency_id, tenant: reqUser.tenant, tenant_on: reqUser.tenantOn,
-    must_change_pw: false, last_login_at: u.last_login_at,
+    must_change_pw: !!u.first_pw, last_login_at: u.last_login_at,   // 직원 등록 처음 비밀번호(= 아이디) 상태만 바꾸기 전엔 못 씀 (2026-12-11 사장님) · 다른 계정은 강제하지 않음
     mysolve: (() => { const m = mysolve.forUser(db, u.id); return { allowed: m.allowed, window: m.window, scope: m.scope, position: m.position, emp_no: m.emp_no, planner_code: m.planner_code, agent_name: m.agent_name, agency_id: m.agency_id, agency_name: m.agency_name }; })(),
   };
 }
@@ -176,6 +176,8 @@ function attach(app, db) {
   db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
   // 예전 DB에 새 칸 추가
   if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((c) => c.name === 'phone')) db.exec(`ALTER TABLE auth_users ADD COLUMN phone TEXT`);
+  // 처음 비밀번호 = 아이디 (직원 등록 · 창고 31 · 2026-12-11 사장님): 1 이면 새 비밀번호로 바꾸기 전엔 /me · /password · /logout 말고는 못 씀
+  if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((c) => c.name === 'first_pw')) db.exec(`ALTER TABLE auth_users ADD COLUMN first_pw INTEGER NOT NULL DEFAULT 0`);
   if (!db.prepare(`PRAGMA table_info(auth_sessions)`).all().some((c) => c.name === 'login_how')) db.exec(`ALTER TABLE auth_sessions ADD COLUMN login_how TEXT`);
   DK.ensure(db); // 이 컴퓨터 기억(auth_devices)
   T.ensure(db);  // auth_users.agency_id · auth_sessions.view_agency_id · 클로 열람 기록 (비어 있는 계정 대리점 채우기)
@@ -501,7 +503,7 @@ function attach(app, db) {
     }
     const bad = pw.checkStrength(next);
     if (bad) throw err(400, bad);
-    db.prepare(`UPDATE auth_users SET password_hash = ?, must_change_pw = 0, failed_count = 0, locked_until = NULL, pw_changed_at = datetime('now','localtime'),
+    db.prepare(`UPDATE auth_users SET password_hash = ?, must_change_pw = 0, first_pw = 0, failed_count = 0, locked_until = NULL, pw_changed_at = datetime('now','localtime'),
       updated_at = datetime('now','localtime') WHERE id = ?`).run(await pw.hash(next), req.user.id);
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND token_hash <> ?`).run(req.user.id, req.sessionHash);
     if (viaSocial) db.prepare(`UPDATE auth_sessions SET login_how = 'social_pw_set' WHERE token_hash = ?`).run(req.sessionHash); // 한 번만
@@ -609,10 +611,12 @@ function attach(app, db) {
     if (req.user.tenantOn && b.role !== ROLES.CLO && !agency_id) throw err(400, '대리점을 먼저 골라 주세요');
     if (agent_id && db.prepare(`SELECT id FROM auth_users WHERE agent_id = ?`).get(agent_id)) throw err(400, '이 FC에게는 이미 계정이 있습니다');
     if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(b.login_id)) throw err(400, '이미 있는 아이디입니다');
-    let temp = null, password = b.password;
-    if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
-    const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id) VALUES (?,?,?,?,?,?,1,?)`)
-      .run(String(b.login_id), await pw.hash(password), b.display_name || null, b.role, agent_id, normPhone(b.phone), agency_id);
+    // 직원 등록(창고 31 · 2026-12-11 사장님): first_pw_is_id → 처음 비밀번호 = 아이디 · 첫 로그인 직후 바꿔야만 씀
+    const 처음아이디 = !!b.first_pw_is_id;
+    let temp = null, password = 처음아이디 ? String(b.login_id) : b.password;
+    if (처음아이디) { /* 아이디 그대로 · 바꾸기 전엔 못 씀 */ } else if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
+    const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id, first_pw) VALUES (?,?,?,?,?,?,1,?,?)`)
+      .run(String(b.login_id), await pw.hash(password), b.display_name || null, b.role, agent_id, normPhone(b.phone), agency_id, 처음아이디 ? 1 : 0);
     const row = db.prepare(`${USER_SQL} WHERE u.id = ?`).get(rr.lastInsertRowid);
     if (temp) LM.logTemp(db, { userId: row.id, issuer: req.user.id, how: '새 계정', ip: req.ip });
     return temp ? { ...row, temp_password: temp } : row;
@@ -655,12 +659,14 @@ function attach(app, db) {
     if (!db.prepare(`SELECT id FROM auth_users WHERE id = ?`).get(id)) throw err(404, '계정을 찾을 수 없습니다');
     assertUserInScope(req, id);
     guardClo(req, roleOf(id));
-    const temp = pw.randomPassword(10);
-    db.prepare(`UPDATE auth_users SET password_hash=?, must_change_pw=1, failed_count=0, locked_until=NULL, updated_at=datetime('now','localtime') WHERE id=?`)
-      .run(await pw.hash(temp), id);
+    // { to_id: true } = 처음 비밀번호(아이디)로 되돌림 · 첫 로그인 때 다시 바꿈 (직원 등록 · 한공구처럼)
+    const 아이디로 = !!(req.body || {}).to_id;
+    const temp = 아이디로 ? db.prepare(`SELECT login_id FROM auth_users WHERE id = ?`).get(id).login_id : pw.randomPassword(10);
+    db.prepare(`UPDATE auth_users SET password_hash=?, must_change_pw=1, first_pw=?, failed_count=0, locked_until=NULL, updated_at=datetime('now','localtime') WHERE id=?`)
+      .run(await pw.hash(temp), 아이디로 ? 1 : 0, id);
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).run(id);
     LM.logTemp(db, { userId: id, issuer: req.user.id, how: req.user.role === ROLES.CLO ? '클로' : '본사관리자', ip: req.ip });
-    return { ok: true, temp_password: temp };
+    return 아이디로 ? { ok: true, first_pw: true } : { ok: true, temp_password: temp };
   }));
 
   r.post('/users/:id/unlock', ...admin, awrap((req) => {
@@ -698,6 +704,14 @@ function attach(app, db) {
   }));
 
   app.use('/api', authenticate);   // 모든 /api 요청에 req.user 채우기
+  // 처음 비밀번호(= 아이디) 상태면 새 비밀번호로 바꾸기 전엔 다른 곳으로 못 감 (2026-12-11 사장님 · 직원 등록 창고 31) — 다른 프로그램 토큰 · 마이설계 확인도 막힘
+  const 바꾸기전열림 = new Set(['/auth/me', '/auth/password', '/auth/logout', '/auth/rules', '/health']);
+  app.use('/api', (req, res, next) => {
+    if (!req.user || 바꾸기전열림.has(req.path)) return next();
+    const f = db.prepare('SELECT first_pw FROM auth_users WHERE id = ?').get(req.user.id);
+    if (f && f.first_pw) return res.status(403).json({ error: '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요', code: 'must_change_pw' });
+    next();
+  });
   app.use('/api/auth', (req, res, next) => 지금요청.run(req, next));
   require('../data-api')(app, db, ROLES); // GET /api/auth/logins · /api/auth/accounts (클로컴퍼니관리자만)
   app.use('/api/auth', r);         // 로그인·로그아웃은 로그인 없이 통과, 나머지는 각 라우트가 검사

@@ -68,6 +68,38 @@ test('틀린 비밀번호 거절 · 잠금 없음(10번 틀려도 맞으면 들�
   assert.strictEqual((await 브라우저().로그인('10001', 비번.admin, false)).status, 200);
 });
 
+test('직원 등록: 처음 비밀번호 = 아이디 · 바꾸기 전엔 다른 곳 못 감 · 바꾸면 씀 · 초기화는 다시 아이디로 (사장님 2026-12-11)', async () => {
+  const b = 브라우저();
+  assert.strictEqual((await b.로그인('10001', 비번.admin, false)).status, 200);
+  const 만듦 = await b.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'staff9a', display_name: '테스트 ID', role: '클로컴퍼니관리자', first_pw_is_id: true }) });
+  assert.strictEqual(만듦.status, 200, await 만듦.clone().text());
+  const 계정 = await 만듦.json();
+  assert.ok(!계정.temp_password);
+  const s = 브라우저();
+  assert.strictEqual((await s.로그인('staff9a', 'staff9a', false)).status, 200);
+  const me = await (await s.f('/api/auth/me')).json();
+  assert.strictEqual(me.must_change_pw, true);
+  const 막힘 = await s.f('/api/auth/token', { method: 'POST', body: JSON.stringify({ aud: 'mysolve' }) });
+  assert.strictEqual(막힘.status, 403);
+  assert.strictEqual((await 막힘.json()).code, 'must_change_pw');
+  assert.strictEqual((await s.f('/api/auth/mysolve')).status, 403);
+  assert.strictEqual((await s.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 'staff9a', next: 'short' }) })).status, 400);
+  assert.strictEqual((await s.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 'staff9a', next: 'Abcd1234!x' }) })).status, 200);
+  const s2 = 브라우저();
+  assert.strictEqual((await s2.로그인('staff9a', 'Abcd1234!x', false)).status, 200);
+  assert.strictEqual((await (await s2.f('/api/auth/me')).json()).must_change_pw, false);
+  assert.strictEqual((await s2.f('/api/auth/token', { method: 'POST', body: JSON.stringify({ aud: 'mysolve' }) })).status, 200);
+  // 사장님 계정은 강제하지 않음
+  assert.strictEqual((await (await b.f('/api/auth/me')).json()).must_change_pw, false);
+  // 초기화 → 다시 아이디 · 다시 바꿔야 함
+  const r = await b.f(`/api/auth/users/${계정.id}/reset-password`, { method: 'POST', body: JSON.stringify({ to_id: true }) });
+  assert.deepStrictEqual(await r.json(), { ok: true, first_pw: true });
+  const s3 = 브라우저();
+  assert.strictEqual((await s3.로그인('staff9a', 'staff9a', false)).status, 200);
+  assert.strictEqual((await (await s3.f('/api/auth/me')).json()).must_change_pw, true);
+});
+
+
 test('이 컴퓨터 기억 끝 없음 · 세션 없이 다시 들어감', async () => {
   const b = 브라우저();
   const r = await b.로그인('10001', 비번.admin, true);
@@ -194,3 +226,4 @@ test('데이터 관리 읽기: 로그인 기록 · 계정 목록 — 클로컴�
   const 사장님 = JSON.parse(글).계정.find((a) => a.아이디 === '10001');
   assert.strictEqual(사장님.역할, '클로컴퍼니관리자'); assert.strictEqual(사장님.상태, '사용 중'); assert.ok(사장님.마지막로그인);
 });
+
