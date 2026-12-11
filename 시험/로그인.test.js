@@ -153,6 +153,7 @@ test('로그인 규칙 한곳: 읽기는 누구나 · 고치기는 클로컴퍼�
   assert.strictEqual(g.안내, '8자리 이상 · 숫자 · 문자 · 특수문자');
   assert.strictEqual(g.규칙.remember_unlimited, true);
   assert.deepStrictEqual(g.규칙.methods, { A: false, B: true, C: true });
+  assert.ok(g.다른규칙.length >= 5 && g.다른규칙.every((x) => x.이름 && x.값 && x.위치));
   assert.strictEqual((await 손님.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ pw_min: 10 }) })).status, 401);
   const b = 브라우저();
   assert.strictEqual((await b.로그인('10001', 처음비번, false)).status, 200);

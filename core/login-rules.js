@@ -75,4 +75,19 @@ function save(db, next, who) {
 const log = (db, n = 20) => db.prepare('SELECT before, after, who, at FROM clo_login_rules_log ORDER BY id DESC LIMIT ?').all(n)
   .map((r) => ({ ...r, before: JSON.parse(r.before || '{}'), after: JSON.parse(r.after || '{}') }));
 
-module.exports = { DEFAULTS, ensure, load, current, save, log, ruleText, rememberDays };
+// 사장님이 정하지 않은, 코드에 남은 다른 로그인 규칙 (클로 프로에 보여 드리고 사장님이 남길지 정함 · 2026-12-11 기준)
+const 다른규칙 = () => {
+  const AT = require('./auth-token');
+  return [
+    { 이름: '프로그램 넘어갈 때 쓰는 표(토큰) 유효 시간', 값: AT.DEFAULT_TTL + '초(최대 ' + AT.MAX_TTL + '초)', 위치: 'core/auth-token.js DEFAULT_TTL · MAX_TTL' },
+    { 이름: '로그인 유지(세션) 기간', 값: '기한 없음(100년)', 위치: 'src/auth/index.js SESSION_DAYS' },
+    { 이름: '비밀번호 최대 길이', 값: '200자', 위치: 'src/auth/password.js checkStrength' },
+    { 이름: '비밀번호 찾기 · 아이디 찾기 요청 유효 시간', 값: '30분', 위치: 'src/auth/recovery.js REQ_TTL_MS' },
+    { 이름: '비밀번호 찾기 · 아이디 찾기 인증번호 틀림 허용', 값: '5번(넘으면 처음부터)', 위치: 'src/auth/recovery.js MAX_TRIES' },
+    { 이름: '소셜 로그인 왕복 유효 시간', 값: '10분', 위치: 'src/auth/social.js STATE_TTL_MS' },
+    { 이름: '패스키(지문 · 얼굴) 한 사람당 개수', 값: '10개', 위치: 'core/passkey.js MAX_PER_USER' },
+    { 이름: '패스키 등록 · 로그인 대기 시간', 값: '5분', 위치: 'core/passkey.js TICKET_MS' },
+  ];
+};
+
+module.exports = { 다른규칙, DEFAULTS, ensure, load, current, save, log, ruleText, rememberDays };

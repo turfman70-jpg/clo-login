@@ -314,7 +314,7 @@ function attach(app, db) {
   const dropDevice = (req, res) => res.clearCookie(DK.COOKIE, DK.cookieOpts(req.secure));
   // 로그인 화면이 열릴 때: 기억한 컴퓨터면 바로 들어감
   // ---------- 로그인 규칙 (클로 프로 '로그인 규칙' 칸 · 사장님 2026-12-11) ----------
-  r.get('/rules', awrap((req) => ({ 규칙: LR.current(), 안내: LR.ruleText(), 처음값: LR.DEFAULTS, 기록: req.user && req.user.role === ROLES.CLO ? LR.log(db) : undefined })));
+  r.get('/rules', awrap((req) => ({ 규칙: LR.current(), 안내: LR.ruleText(), 처음값: LR.DEFAULTS, 다른규칙: LR.다른규칙(), 기록: req.user && req.user.role === ROLES.CLO ? LR.log(db) : undefined })));
   r.put('/rules', requireLogin, awrap((req) => {
     if (req.user.role !== ROLES.CLO) throw err(403, '로그인 규칙은 클로 컴퍼니 관리자만 바꿉니다');
     const 규칙 = LR.save(db, req.body || {}, req.user.login_id);
