@@ -49,6 +49,13 @@ test('로그인 · 쿠키 이름은 clo_sid · clo_dk(스텝과 안 부딪침) �
   assert.strictEqual((me.user || me).role, '클로컴퍼니관리자');
 });
 
+test('사장님 계정 10001 · 클로컴퍼니관리자 · 처음 비밀번호 = admin', async () => {
+  const b = 브라우저();
+  assert.strictEqual((await b.로그인('10001', 비번.admin, false)).status, 200);
+  const me = await (await b.f('/api/auth/me')).json();
+  assert.strictEqual((me.user || me).role, '클로컴퍼니관리자');
+});
+
 test('틀린 비밀번호 거절', async () => {
   assert.strictEqual((await 브라우저().로그인('clo', 'x' + 비번.clo, false)).status, 401);
 });

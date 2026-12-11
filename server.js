@@ -24,6 +24,18 @@ app.get('/', (req, res) => res.type('text').send('클로 로그인 서버입니�
 
 auth.attach(app, db);
 
+// 사장님 계정 (사장님 결정 2026-12-11 "10001 — 모든 관리자 로그인 내 아이디"): 아이디 10001 · 역할 클로컴퍼니관리자.
+// 없을 때만 만듦 · 처음 비밀번호 = 본사 관리자(admin)와 같은 값(해시를 그대로 복사, 값은 어디에도 안 남김) · 사장님이 들어가서 바꿀 수 있음.
+const 사장님아이디 = process.env.CLO_OWNER_ID || '10001';
+(function 사장님계정() {
+  if (db.prepare('SELECT 1 FROM auth_users WHERE login_id = ?').get(사장님아이디)) return;
+  const admin = db.prepare("SELECT password_hash FROM auth_users WHERE login_id = 'admin' AND active = 1").get();
+  if (!admin) { console.error(`[클로 로그인] admin 계정이 없어 사장님 계정 ${사장님아이디} 을 만들지 못했어요`); return; }
+  db.prepare('INSERT INTO auth_users (login_id, password_hash, display_name, role, must_change_pw) VALUES (?, ?, ?, ?, 0)')
+    .run(사장님아이디, admin.password_hash, '사장님', auth.ROLES.CLO);
+  console.log(`[클로 로그인] 사장님 계정 ${사장님아이디} 을 만들었어요(비밀번호 = admin 과 같음)`);
+})();
+
 app.use((req, res) => res.status(404).json({ error: '없는 주소입니다' }));
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   res.status(err.status || 500).json({ error: err.status ? err.message : '로그인 서버 오류' });
