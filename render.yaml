@@ -1,0 +1,28 @@
+# 클로 로그인 Render 설정 (2026-12-11) — 클로 프로젝트 공통 로그인 서버
+#  · 무료 플랜: 디스크가 없어 잠들었다 깨거나 다시 배포하면 DB 가 처음으로 돌아감
+#    (첫 계정 clo · admin 은 아래 비밀번호로 다시 생김 · '이 컴퓨터 기억'과 다른 계정은 사라짐).
+#    오래 남기려면 [디스크] 줄을 바꿈(유료 starter + 디스크 1GB, 사장님 결정).
+services:
+  - type: web
+    name: clo-login
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free                  # 받는 프로그램별 비밀값 CLO_VERIFY_SECRETS(aud:값,…)은 붙일 때 Render 화면 Environment 에 넣음
+    # [디스크] 자료를 남기려면 starter
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: STEP_CLO_PASSWORD     # 클로 컴퍼니 관리자(clo) 비밀번호 — Render 가 만들어 줌, 사장님은 Render 화면 Environment 에서 보고 씀
+        generateValue: true
+      - key: STEP_ADMIN_PASSWORD   # 본사 관리자(admin) 비밀번호 — 위와 같이
+        generateValue: true
+      - key: STEP_TOKEN_SECRET     # 토큰 서명 열쇠
+        generateValue: true
+      - key: CLO_TRUST_PROXY       # 클로 입구가 넘겨준 손님 주소까지 믿음(프록시 2단: Render → 입구 → Render)
+        value: "2"
+    # [디스크] 유료 플랜에서 아래 네 줄의 # 를 지움
+    # disk:
+    #   name: data
+    #   mountPath: /srv/data
+    #   sizeGB: 1

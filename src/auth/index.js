@@ -1,0 +1,645 @@
+// 로그인·세션·계정 관리 (세션 D 소유). server.js 에서 auth.attach(app, db) 로 연결한다.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const pw = require('./password');
+const scope = require('./scope');
+const { ROLES } = scope;
+const mysolve = require('../../core/mysolve-access'); // 조직 단위 '마이설계 사용' (org_units.use_mysolve)
+const LM = require('../../core/login-methods');       // 대리점별 로그인 · 비밀번호 찾기 방식 · 임시 비밀번호 (판단은 여기 한 곳)
+const AT = require('../../core/auth-token');          // '이 사람 누구?' 짧게 사는 토큰 (창고 이사 대비)
+const T = require('../../core/tenant');             // 대리점 나누기 — 거르는 길 하나 (2026-12-10)
+const DK = require('../../core/device-keys');         // '이 컴퓨터 기억' (한공구 adminDevices · buyerDevices 를 다시 짬)
+const SOCIAL_PW_MINUTES = 15; // 소셜로 막 들어온 뒤 이 시간 안에는 지금 비밀번호 없이 새 비밀번호를 정할 수 있음
+
+const COOKIE = process.env.CLO_COOKIE || 'clo_sid'; // 클로 로그인: 스텝(step_sid)과 같은 PC에서 부딪치지 않게 이름을 바꿈
+const IDLE_HOURS = 8;          // 이만큼 쓰지 않으면 만료 (쓰는 동안 연장)
+const MAX_HOURS = 24;          // 로그인 후 최대 유지 시간
+const MAX_FAILS = 5;           // 계정별 연속 실패 허용 횟수
+const LOCK_MINUTES = 10;       // 초과 시 잠금 시간
+const IP_MAX_FAILS = 30;       // IP별 15분 안 실패 허용 횟수 (없는 아이디 무작위 대입 방지)
+const IP_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_ROLES = scope.STAFF_ROLES; // 고객 역할은 아직 로그인 불가(마이설계 회원 로그인과 연결 예정)
+
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const err = (status, message) => Object.assign(new Error(message), { status });
+const awrap = (fn) => async (req, res) => {
+  try {
+    const out = await fn(req, res);
+    if (out !== undefined && !res.headersSent) res.json(out);
+  } catch (e) {
+    const status = e.status || (/constraint|NOT NULL|CHECK/i.test(e.message) ? 400 : 500);
+    if (status === 500) console.error('[auth]', e);
+    res.status(status).json({ error: e.message, ...(e.extra || {}) }); // extra: 화면이 알아야 할 표시(예: unknown_passkey)
+  }
+};
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    if (k) { try { out[k] = decodeURIComponent(part.slice(i + 1).trim()); } catch { out[k] = part.slice(i + 1).trim(); } }
+  }
+  return out;
+}
+
+function setCookie(res, value, maxAgeSec) {
+  const parts = [`${COOKIE}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSec}`];
+  if (process.env.STEP_COOKIE_SECURE === '1') parts.push('Secure'); // https 로 운영할 때 켜기
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+// ---------- 초기 관리자 ----------
+function dbFile(db) {
+  try { const loc = typeof db.location === 'function' && db.location(); if (loc) return loc; } catch { /* 이전 Node */ }
+  const ROOT = path.join(__dirname, '..', '..');
+  return process.env.GA_DB ? path.resolve(ROOT, process.env.GA_DB) : path.join(ROOT, 'data', 'ga.db');
+}
+
+// 첫 계정 만들기 (본사관리자 admin · 클로컴퍼니관리자 clo 공통). 비밀번호는 환경변수, 없으면 무작위로 data/ 파일에 — 코드·문서에 넣지 않음
+function ensureFirst(db, { role, login, display, envName, fileName, label }) {
+  const n = db.prepare(`SELECT COUNT(*) AS n FROM auth_users WHERE role = ? AND active = 1`).get(role).n;
+  if (n > 0) return;
+  const exists = db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(login);
+  const fromEnv = process.env[envName];
+  if (fromEnv) {
+    const bad = pw.checkStrength(fromEnv);
+    if (bad) { console.error(`[auth] ${envName} 가 규칙에 맞지 않습니다: ${bad}. ${label} 계정을 만들지 않았습니다.`); return; }
+  }
+  const password = fromEnv || pw.randomPassword();
+  const hash = pw.hashSync(password);
+  if (exists) {
+    db.prepare(`UPDATE auth_users SET password_hash=?, role=?, active=1, must_change_pw=?, failed_count=0, locked_until=NULL,
+      updated_at=datetime('now','localtime') WHERE id=?`).run(hash, role, fromEnv ? 0 : 1, exists.id);
+  } else {
+    db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, must_change_pw) VALUES (?, ?, ?, ?, ?)`)
+      .run(login, hash, display, role, fromEnv ? 0 : 1);
+  }
+  if (fromEnv) { console.log(`[auth] ${label} 계정 ${login} 을 만들었습니다 (비밀번호: 환경변수 ${envName}).`); return; }
+  const file = dbFile(db);
+  const base = path.basename(file, path.extname(file));
+  const out = path.join(path.dirname(file), base === 'ga' ? `${fileName}.txt` : `${fileName}(${base}).txt`);
+  fs.writeFileSync(out, [
+    `스텝 ${label} 첫 계정`,
+    `DB: ${path.basename(file)}`,
+    `ID: ${login}`,
+    `비밀번호: ${password}`,
+    '',
+    '로그인한 뒤 오른쪽 위 [내 정보] › [비밀번호 변경]에서 바로 바꾸고, 이 파일은 지우세요.',
+    '',
+  ].join('\r\n'), { encoding: 'utf8', mode: 0o600 });
+  console.log(`[auth] ${label} 계정 ${login} 을 만들었습니다. 처음 비밀번호는 ${out} 에 있습니다. 로그인 후 바꾸고 파일을 지우세요.`);
+}
+const ensureAdmin = (db) => ensureFirst(db, { role: ROLES.ADMIN, login: 'admin', display: '본사 관리자', envName: 'STEP_ADMIN_PASSWORD', fileName: '초기관리자', label: '본사 관리자' });
+// 서비스 운영사 '클로 컴퍼니' 관리자 (2026-12-09 사장님) — 마이설계 관리자 창 · 모든 법인대리점 관리
+const ensureClo = (db) => ensureFirst(db, { role: ROLES.CLO, login: 'clo', display: '클로 컴퍼니 관리자', envName: 'STEP_CLO_PASSWORD', fileName: '초기클로컴퍼니관리자', label: '클로 컴퍼니 관리자' });
+
+// 예전 DB의 auth_users 역할 검사(CHECK)가 schema.sql 과 다르면(클로컴퍼니관리자 · 총무 등 새 역할) 표를 같은 모양으로 다시 만든다 (자료 · 연결은 그대로)
+// 12-09 잠깐 쓴 옛 이름 '클로관리자'가 있으면 새 이름으로 바꿔 옮긴다 (CHECK · 계정 역할 모두)
+const OLD_CLO = '클로관리자';
+function migrateRoleCheck(db) {
+  const t = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_users'`).get();
+  // 원하는 역할 검사 = schema.sql 의 것 (역할이 늘면 schema.sql 한 곳만 고치면 됨)
+  const RX = /CHECK\s*\(\s*role\s+IN\s*\([^)]*\)\s*\)/i;
+  const want = (fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8').match(RX) || [])[0];
+  const have = t && (t.sql.match(RX) || [])[0];
+  if (!t || !want || !have || have.replace(/\s+/g, '') === want.replace(/\s+/g, '')) return;
+  const newSql = t.sql.replace(/CREATE TABLE\s+("?auth_users"?)/i, 'CREATE TABLE auth_users_new').replace(RX, want);
+  const cols = db.prepare(`PRAGMA table_info(auth_users)`).all().map((c) => c.name);
+  const sel = cols.map((c) => (c === 'role' ? `CASE WHEN role = '${OLD_CLO}' THEN '${ROLES.CLO}' ELSE role END` : `"${c}"`)).join(', ');
+  if (!newSql.includes(`'${ROLES.CLO}'`) || !newSql.includes('auth_users_new')) { console.error('[auth] auth_users 역할 칸을 바꾸지 못했습니다 (표 모양이 예상과 다름)'); return; }
+  // auth_users 를 보는 트리거(대리점 나누기 trg_agency_* 등)는 잠시 뺐다가 같은 글로 다시 만든다 — 안 그러면 DROP TABLE 이 실패
+  const trg = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql LIKE '%auth_users%'").all();
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN');
+    for (const x of trg) db.exec('DROP TRIGGER IF EXISTS "' + x.name.replace(/"/g, '') + '"');
+    db.exec(newSql);
+    db.exec(`INSERT INTO auth_users_new (${cols.map((c) => `"${c}"`).join(', ')}) SELECT ${sel} FROM auth_users`);
+    db.exec('DROP TABLE auth_users');
+    db.exec('ALTER TABLE auth_users_new RENAME TO auth_users');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_auth_users_agent ON auth_users(agent_id)');
+    if (cols.includes('agency_id')) db.exec('CREATE INDEX IF NOT EXISTS idx_auth_users_agency ON auth_users(agency_id)');
+    for (const x of trg) db.exec(x.sql);
+    db.exec('COMMIT');
+    console.log('[auth] 계정 표의 역할 칸을 새 역할에 맞췄습니다');
+  } catch (e) { try { db.exec('ROLLBACK'); } catch { /* */ } console.error('[auth] 역할 칸 바꾸기 실패:', e.message); }
+  finally { db.exec('PRAGMA foreign_keys = ON'); }
+}
+
+// ---------- 사용자 정보 ----------
+function loadUser(db, userId) {
+  return db.prepare(`
+    SELECT u.id, u.login_id, u.display_name, u.role, u.agent_id, u.agency_id, u.active, u.must_change_pw, u.last_login_at,
+           a.name AS agent_name, a.position AS agent_position, a.status AS agent_status,
+           a.org_unit_id, o.name AS org_name
+      FROM auth_users u
+      LEFT JOIN agents a ON a.id = u.agent_id
+      LEFT JOIN org_units o ON o.id = a.org_unit_id
+     WHERE u.id = ?`).get(userId);
+}
+
+// view = 세션의 view_agency_id (클로 컴퍼니 관리자가 고른 대리점)
+function buildReqUser(db, u, view) {
+  const user = { id: u.id, login_id: u.login_id, role: u.role, agent_id: u.agent_id ?? null, agency_id: u.agency_id ?? null, view_agency_id: u.role === scope.ROLES.CLO && view ? Number(view) : null };
+  user.name = u.display_name || u.agent_name || u.login_id;
+  scope.applyTenant(db, user);
+  user.agentIds = scope.computeAgentIds(db, user);
+  user.orgUnitIds = scope.computeOrgUnitIds(db, user);
+  return user;
+}
+
+function publicMe(db, u, reqUser) {
+  return {
+    id: u.id, login_id: u.login_id, name: reqUser.name, role: u.role,
+    agent_id: u.agent_id ?? null, agent_name: u.agent_name || null, agent_position: u.agent_position || null,
+    org_unit_id: u.org_unit_id ?? null, org_name: u.org_name || null,
+    agentIds: reqUser.agentIds, orgUnitIds: reqUser.orgUnitIds,
+    agency_id: reqUser.agency_id, view_agency_id: reqUser.view_agency_id, tenant: reqUser.tenant, tenant_on: reqUser.tenantOn,
+    must_change_pw: !!u.must_change_pw, last_login_at: u.last_login_at,
+    mysolve: (() => { const m = mysolve.forUser(db, u.id); return { allowed: m.allowed, window: m.window, scope: m.scope, position: m.position, emp_no: m.emp_no, planner_code: m.planner_code, agent_name: m.agent_name, agency_id: m.agency_id, agency_name: m.agency_name }; })(),
+  };
+}
+
+// ---------- 연결 ----------
+function attach(app, db) {
+  db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+  // 예전 DB에 새 칸 추가
+  if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((c) => c.name === 'phone')) db.exec(`ALTER TABLE auth_users ADD COLUMN phone TEXT`);
+  if (!db.prepare(`PRAGMA table_info(auth_sessions)`).all().some((c) => c.name === 'login_how')) db.exec(`ALTER TABLE auth_sessions ADD COLUMN login_how TEXT`);
+  DK.ensure(db); // 이 컴퓨터 기억(auth_devices)
+  T.ensure(db);  // auth_users.agency_id · auth_sessions.view_agency_id · 클로 열람 기록 (비어 있는 계정 대리점 채우기)
+  // 새 DB: db.js 의 대리점 칸 작업(agency-migrate)이 auth_users 가 생기기 전에 돌아 계정 트리거가 빠짐 → 여기서 한 번 더 (모자란 것만)
+  if (T.on(db) && !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_agency_auth_users'").get()) {
+    try { require('../agency-migrate').migrate(db); } catch (e) { console.error('[auth] 계정 대리점 트리거 만들기 실패:', e.message); }
+    T.backfill(db);
+  }
+  LM.ensure(db); // 대리점별 로그인 방식(agency_settings) · 임시 비밀번호 기록(auth_temp_pw_log)
+  db.prepare(`DELETE FROM auth_sessions WHERE expires_at <= datetime('now','localtime')`).run();
+  migrateRoleCheck(db);
+  ensureAdmin(db);
+  // 떼어 낸 설치('클로 컴퍼니도 보지 말라')에는 클로 컴퍼니 관리자 계정을 만들지 않고, 혹시 있으면 중지 · 로그인 끊기
+  const SPLIT = T.isSplit(db);
+  if (SPLIT) {
+    const n = db.prepare(`UPDATE auth_users SET active = 0 WHERE role = ? AND active = 1`).run(ROLES.CLO).changes;
+    db.prepare(`DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM auth_users WHERE role = ?)`).run(ROLES.CLO);
+    if (n) console.log(`[auth] 떼어 낸 설치: 클로 컴퍼니 관리자 계정 ${n}개 중지`);
+  } else ensureClo(db);
+  mysolve.ensure(db); // org_units.use_mysolve 칸 · 처음 값(본사만 켬)
+
+  const ipFails = new Map(); // ip -> [timestamps]
+  const ipBlocked = (ip) => {
+    const now = Date.now();
+    const list = (ipFails.get(ip) || []).filter((t) => now - t < IP_WINDOW_MS);
+    ipFails.set(ip, list);
+    return list.length >= IP_MAX_FAILS;
+  };
+  const ipFail = (ip) => { const l = ipFails.get(ip) || []; l.push(Date.now()); ipFails.set(ip, l); };
+  const log = (login_id, user_id, ok, reason, ip) =>
+    db.prepare(`INSERT INTO auth_login_log (login_id, user_id, ok, reason, ip) VALUES (?,?,?,?,?)`).run(String(login_id || '').slice(0, 80), user_id ?? null, ok ? 1 : 0, reason || null, ip || null);
+
+  function newSession(req, res, userId, how) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    db.prepare(`INSERT INTO auth_sessions (token_hash, user_id, expires_at, ip, user_agent, login_how)
+      VALUES (?, ?, datetime('now','localtime', ?), ?, ?, ?)`)
+      .run(sha256(token), userId, `+${IDLE_HOURS} hours`, req.ip || null, String(req.get('user-agent') || '').slice(0, 200), how || null);
+    setCookie(res, token, IDLE_HOURS * 3600);
+  }
+
+  // 모든 요청: 쿠키가 있으면 req.user 채우기 (없으면 그대로 통과 — 막는 건 requireLogin)
+  function authenticate(req, res, next) {
+    const token = parseCookies(req.headers.cookie)[COOKIE];
+    if (!token) {
+      // 쿠키가 없으면 'Authorization: Bearer <토큰(aud=step)>' 도 받음 — 다른 주소의 화면 · 프로그램이 스텝을 부를 때 (core/auth-token, 세션에 묶임)
+      const who = AT.bearer(req) ? AT.fromRequest(db, req, { aud: 'step' }) : null;
+      const bu = who && loadUser(db, who.user_id);
+      if (bu && LOGIN_ROLES.includes(bu.role) && !(SPLIT && bu.role === ROLES.CLO)) { req.user = buildReqUser(db, bu); req.viaToken = true; }
+      return next();
+    }
+    const th = sha256(token);
+    const s = db.prepare(`
+      SELECT s.user_id, s.view_agency_id,
+             (s.last_seen_at <= datetime('now','localtime','-5 minutes')) AS stale
+        FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
+       WHERE s.token_hash = ? AND s.expires_at > datetime('now','localtime')
+         AND s.created_at > datetime('now','localtime', ?) AND u.active = 1`).get(th, `-${MAX_HOURS} hours`);
+    if (!s) return next();
+    const u = loadUser(db, s.user_id);
+    if (!u || !LOGIN_ROLES.includes(u.role) || (SPLIT && u.role === ROLES.CLO)) return next();
+    if (s.stale) { // 쓰는 동안 만료 연장 (5분에 한 번만 기록)
+      db.prepare(`UPDATE auth_sessions SET last_seen_at = datetime('now','localtime'), expires_at = datetime('now','localtime', ?) WHERE token_hash = ?`)
+        .run(`+${IDLE_HOURS} hours`, th);
+      setCookie(res, token, IDLE_HOURS * 3600);
+    }
+    req.user = buildReqUser(db, u, s.view_agency_id);
+    req.sessionHash = th;
+    if (req.user.tenant && u.role === ROLES.CLO && !req.originalUrl.startsWith('/api/auth/')) T.logView(db, req.user, { method: req.method, path: req.originalUrl, ip: req.ip }); // 클로 열람 기록
+    next();
+  }
+
+  function requireLogin(req, res, next) {
+    if (!req.user) return res.status(401).json({ error: '로그인이 필요합니다' });
+    next();
+  }
+
+  // 계정 상태 검사 (비밀번호 로그인 · 소셜 로그인 공통). 막히면 { code, message }
+  function loginBlock(row) {
+    if (!row.active) return { code: 'inactive', message: '사용이 중지된 계정입니다. 관리자에게 문의하세요' };
+    if (!LOGIN_ROLES.includes(row.role) || (SPLIT && row.role === ROLES.CLO)) return { code: 'role', message: '이 계정은 스텝에 로그인할 수 없습니다' };
+    if ((row.role === ROLES.AGENT || row.role === ROLES.MANAGER) && !row.agent_id) return { code: 'no_agent', message: '연결된 FC 정보가 없는 계정입니다. 관리자에게 문의하세요' };
+    if (row.agent_status === '해촉' || row.agent_status === '퇴사') return { code: 'dismissed', message: '해촉·퇴사 처리된 FC 계정입니다' };
+    if (row.locked) return { code: 'locked', message: '로그인이 잠긴 계정입니다. 잠시 뒤 다시 시도하거나 관리자에게 잠금 해제를 요청하세요' };
+    return null;
+  }
+  // 로그인 마무리: 실패 횟수 초기화 · 마지막 로그인 · 기록 · 세션 쿠키
+  function finishLogin(req, res, row, reason) {
+    db.prepare(`UPDATE auth_users SET failed_count = 0, locked_until = NULL, last_login_at = datetime('now','localtime') WHERE id = ?`).run(row.id);
+    log(row.login_id, row.id, true, reason, req.ip || '');
+    if (!reason && row.must_change_pw) LM.markTempUsed(db, row.id); // 아이디 · 비밀번호로 들어왔고 임시 비밀번호 상태 → 임시 비밀번호를 씀
+    newSession(req, res, row.id, reason);
+    const u = loadUser(db, row.id);
+    return withLoginExtras(publicMe(db, u, buildReqUser(db, u)), u, reason, true);
+  }
+  // /me · 로그인 응답에 더 붙이는 것: 대리점 로그인 방식, 임시 비밀번호를 줄 수 있나, 지금 비밀번호 없이 바꿀 수 있나(소셜로 막 들어옴)
+  function withLoginExtras(me, u, how, fresh) {
+    me.agency_id = LM.agencyOf(db, u.id);
+    me.login_methods = LM.get(db, me.agency_id);          // { A, B, C }
+    me.login_caps = LM.capsOf(me.login_methods);          // { social, passkey, sms, temp }
+    me.can_issue_temp = [ROLES.CLO, ROLES.ADMIN, ROLES.GA, ROLES.MANAGER].includes(u.role);
+    me.pw_without_current = !!(how && String(how).startsWith('social:') && fresh && me.login_caps.social);
+    return me;
+  }
+  // 이 세션이 소셜로 막(15분 안) 들어온 것인가
+  function socialFresh(req) {
+    if (!req.sessionHash) return false;
+    const s = db.prepare(`SELECT login_how, (created_at > datetime('now','localtime', ?)) AS fresh FROM auth_sessions WHERE token_hash = ?`)
+      .get(`-${SOCIAL_PW_MINUTES} minutes`, req.sessionHash);
+    return s && s.login_how && String(s.login_how).startsWith('social:') && s.fresh ? s.login_how : null;
+  }
+
+  const r = express.Router();
+
+  r.post('/login', awrap(async (req, res) => {
+    const ip = req.ip || '';
+    const login_id = String((req.body || {}).login_id || '').trim();
+    const password = String((req.body || {}).password || '');
+    if (!login_id || !password) throw err(400, '아이디와 비밀번호를 입력하세요');
+    if (ipBlocked(ip)) { log(login_id, null, false, 'ip_blocked', ip); throw err(429, '로그인 실패가 너무 많습니다. 잠시 후 다시 시도하세요'); }
+
+    const row = db.prepare(`SELECT u.*, (u.locked_until > datetime('now','localtime')) AS locked, a.status AS agent_status
+      FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.login_id = ?`).get(login_id);
+    if (!row) {
+      await pw.verify(password, pw.DUMMY);
+      ipFail(ip); log(login_id, null, false, 'no_user', ip);
+      throw err(401, '아이디 또는 비밀번호가 맞지 않습니다');
+    }
+    if (row.locked) {
+      ipFail(ip); log(login_id, row.id, false, 'locked', ip);
+      throw err(423, `로그인 실패가 ${MAX_FAILS}번 넘어 잠겼습니다. ${LOCK_MINUTES}분 뒤 다시 시도하거나 관리자에게 잠금 해제를 요청하세요`);
+    }
+    const ok = await pw.verify(password, row.password_hash);
+    if (!ok) {
+      ipFail(ip);
+      const fails = row.failed_count + 1;
+      if (fails >= MAX_FAILS) {
+        db.prepare(`UPDATE auth_users SET failed_count = 0, locked_until = datetime('now','localtime', ?) WHERE id = ?`).run(`+${LOCK_MINUTES} minutes`, row.id);
+        log(login_id, row.id, false, 'bad_password_locked', ip);
+        throw err(423, `로그인 실패가 ${MAX_FAILS}번이라 ${LOCK_MINUTES}분 동안 잠겼습니다`);
+      }
+      db.prepare(`UPDATE auth_users SET failed_count = ? WHERE id = ?`).run(fails, row.id);
+      log(login_id, row.id, false, 'bad_password', ip);
+      throw err(401, `아이디 또는 비밀번호가 맞지 않습니다 (${fails}/${MAX_FAILS})`);
+    }
+    // 비밀번호는 맞음 — 계정 상태 확인
+    const block = loginBlock(row);
+    if (block) { log(login_id, row.id, false, block.code, ip); throw err(403, block.message); }
+    const me = finishLogin(req, res, row, null);
+    if ((req.body || {}).remember) rememberDevice(req, res, row.id);
+    return me;
+  }));
+
+  // ---------- 이 컴퓨터 기억 (core/device-keys) ----------
+  function rememberDevice(req, res, userId) {
+    const old = DK.readCookie(req.headers.cookie);
+    if (old) DK.revokeToken(db, old, '새로 기억');
+    const k = DK.issue(db, userId, req.get('user-agent'));
+    res.cookie(DK.COOKIE, k.token, { ...DK.cookieOpts(req.secure), maxAge: k.days * 864e5 });
+    return k;
+  }
+  const dropDevice = (req, res) => res.clearCookie(DK.COOKIE, DK.cookieOpts(req.secure));
+  // 로그인 화면이 열릴 때: 기억한 컴퓨터면 바로 들어감
+  r.post('/device-login', awrap((req, res) => {
+    const token = DK.readCookie(req.headers.cookie);
+    if (!token) throw err(401, '기억한 로그인 정보가 없습니다');
+    let d;
+    try { d = DK.use(db, token, loginBlock); } catch (e) { if (e.status === 401 || !String(e.message).includes('잠')) dropDevice(req, res); log(null, null, false, 'device_fail', req.ip); throw e; }
+    res.cookie(DK.COOKIE, token, { ...DK.cookieOpts(req.secure), maxAge: d.days * 864e5 }); // 쿠키 기간도 연장
+    return finishLogin(req, res, d.row, 'device');
+  }));
+  r.get('/devices', requireLogin, awrap((req) => ({ days: DK.daysFor(db, req.user.id), devices: DK.list(db, req.user.id, DK.readCookie(req.headers.cookie)) })));
+  r.post('/devices', requireLogin, awrap((req, res) => { const k = rememberDevice(req, res, req.user.id); log(req.user.login_id, req.user.id, true, 'device_remember', req.ip); return { ok: true, days: k.days, devices: DK.list(db, req.user.id) }; }));
+  r.delete('/devices/:id', requireLogin, awrap((req) => { DK.revokeOne(db, req.user.id, req.params.id); return { devices: DK.list(db, req.user.id) }; }));
+  r.delete('/devices', requireLogin, awrap((req, res) => { DK.revokeAll(db, req.user.id); dropDevice(req, res); return { devices: [] }; }));
+
+  // 시험용 바로 들어가기 (2026-12-08 사장님 요청) — 서버를 STEP_TEST_LOGIN=1 로 켰고, 이 PC(127.0.0.1)에서 연 화면일 때만.
+  // 비밀번호 없이 들어가므로 실제 운영 · 다른 PC 접속에서는 절대 켜지 않는다. 들어간 기록은 로그인 기록에 'test_login' 으로 남긴다.
+  const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  const testOn = (req) => process.env.STEP_TEST_LOGIN === '1' && isLocal(req);
+  r.get('/test-mode', awrap((req) => {
+    if (!testOn(req)) return { on: false };
+    const users = db.prepare(`SELECT u.login_id, u.role, COALESCE(u.display_name, a.name, u.login_id) AS name
+      FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id
+      WHERE u.active = 1 AND u.role IN (${LOGIN_ROLES.map(() => '?').join(',')}) ORDER BY u.id LIMIT 8`).all(...LOGIN_ROLES);
+    return { on: true, users };
+  }));
+  r.post('/test-login', awrap((req, res) => {
+    if (!testOn(req)) throw err(404, '없는 주소입니다');
+    const login_id = String((req.body || {}).login_id || '').trim();
+    const row = db.prepare(`SELECT * FROM auth_users WHERE login_id = ? AND active = 1`).get(login_id);
+    if (!row || !LOGIN_ROLES.includes(row.role) || (SPLIT && row.role === ROLES.CLO)) throw err(400, '들어갈 수 없는 계정입니다');
+    db.prepare(`UPDATE auth_users SET last_login_at = datetime('now','localtime') WHERE id = ?`).run(row.id);
+    log(login_id, row.id, true, 'test_login', req.ip || '');
+    newSession(req, res, row.id, 'test_login');
+    const u = loadUser(db, row.id);
+    return publicMe(db, u, buildReqUser(db, u));
+  }));
+
+  // 시험 모드(이 PC)에서는 첫 비밀번호 바꾸기 창을 띄우지 않는다 — 운영에서는 그대로
+  r.get('/me', requireLogin, awrap((req) => {
+    const u = loadUser(db, req.user.id);
+    const how = socialFresh(req);
+    const me = withLoginExtras(publicMe(db, u, req.user), u, how, !!how);
+    if (testOn(req)) me.must_change_pw = false;
+    return me;
+  }));
+
+  // 아이디·비밀번호 찾기(휴대폰 본인인증) · 소셜 로그인 — 같은 시험 모드 판단(testOn)을 모의 인증에도 쓴다
+  const ctx = { db, r, testOn, log, err, awrap, requireLogin, pw, ROLES, LOGIN_ROLES, loginBlock, finishLogin, parseCookies, LM };
+  require('./recovery')(ctx);
+  require('./social')(ctx);
+  require('./passkey')(ctx);   // 지문 · 얼굴 로그인 (core/passkey, A 방법)
+
+  // ---------- 마이설계 사용 (조직 단위 켜기) ----------
+  // 마이설계 서버가 묻는 주소: 로그인한 계정이 마이설계를 쓸 수 있나 + 어느 창(admin·fc)
+  // (같은 PC 의 마이설계 서버는 브라우저가 보낸 step_sid 쿠키를 그대로 붙여 이 주소를 부르면 된다)
+  r.get('/mysolve', requireLogin, awrap((req) => mysolve.forUser(db, req.user.id)));
+  // 조직 관리 화면용: 조직마다 켜짐 · 실제 사용 · 내가 바꿀 수 있나
+  // 조직장 FC 창: 산하 FC 목록(사번 · 이름 · 소속, 마이설계 사용이 켜진 FC만) — 그 FC 고객 보기는 마이설계 쪽에서 agent_id 로
+  r.get('/mysolve/team', requireLogin, awrap((req) => mysolve.teamFor(db, req.user.id)));
+  r.get('/mysolve/units', requireLogin, awrap((req) => mysolve.listFor(db, req.user)));
+  r.put('/mysolve/units/:id', requireLogin, awrap((req) => mysolve.set(db, req.user, req.params.id, !!(req.body || {}).on)));
+  r.get('/mysolve/log', requireLogin, scope.requireRole(ROLES.ADMIN), awrap(() => db.prepare(`SELECT l.*, o.name AS unit_name FROM auth_mysolve_log l LEFT JOIN org_units o ON o.id = l.unit_id ORDER BY l.id DESC LIMIT 300`).all()));
+
+  // ---------- '이 사람 누구?' 짧게 사는 토큰 (core/auth-token, 설계: src/auth/토큰설계.md) ----------
+  // 발급: 로그인한 브라우저가 { aud:'mysolve' } 로 받음. 확인: 쓰는 프로그램 서버가 묻는 주소 — 지금은 이 PC(127.0.0.1)에서만.
+  // 바깥 공개 주소 · CORS 는 사장님 · 창고 설정 확인 뒤에 연다.
+  r.post('/token', requireLogin, awrap((req) => AT.issue(db, { userId: req.user.id, sessionHash: req.sessionHash, aud: String((req.body || {}).aud || ''), ttlSec: (req.body || {}).ttl })));
+  // 클로 로그인(2026-12-11): 같은 PC가 아니면 '서버끼리 비밀값'으로만 — 환경변수 CLO_VERIFY_SECRETS="han:값,gugak:값,mysolve:값"
+  //   받는 프로그램이 머리 X-Clo-Secret 에 자기 값을 넣고, aud 가 그 프로그램 이름과 같아야 함(값마다 aud 하나, 16자 이상).
+  const 서버비밀 = (req, aud) => {
+    const got = String(req.get('x-clo-secret') || '');
+    if (!got || !aud) return false;
+    return String(process.env.CLO_VERIFY_SECRETS || '').split(',').map((s) => s.trim()).filter(Boolean).some((e) => {
+      const i = e.indexOf(':'); if (i < 1) return false;
+      const a = e.slice(0, i), v = Buffer.from(e.slice(i + 1)), g = Buffer.from(got);
+      return a === aud && v.length >= 16 && v.length === g.length && crypto.timingSafeEqual(v, g);
+    });
+  };
+  r.post('/token/verify', awrap((req) => {
+    if (!isLocal(req) && !서버비밀(req, String((req.body || {}).aud || ''))) throw err(404, '없는 주소입니다');
+    const b = req.body || {};
+    const who = AT.verify(db, b.token || String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), { aud: b.aud ? String(b.aud) : undefined });
+    if (!who) throw err(401, '토큰이 없거나 만료되었습니다');
+    return who;
+  }));
+
+  r.post('/logout', awrap((req, res) => {
+    const token = parseCookies(req.headers.cookie)[COOKIE];
+    if (token) db.prepare(`DELETE FROM auth_sessions WHERE token_hash = ?`).run(sha256(token));
+    setCookie(res, '', 0);
+    const dk = DK.readCookie(req.headers.cookie); // 로그아웃 = 이 컴퓨터 기억도 끊음 (한공구와 같음)
+    if (dk) { DK.revokeToken(db, dk, '로그아웃'); res.clearCookie(DK.COOKIE, DK.cookieOpts(req.secure)); }
+    return { ok: true };
+  }));
+
+
+
+  // 본인 비밀번호 변경: { current, next } — 성공하면 다른 기기의 세션은 모두 끊는다
+  // 대리점이 ① 소셜 로그인을 켰고 이 세션이 소셜로 막(15분 안) 들어왔으면 current 없이도 됨 = 비밀번호를 잊은 사람이 혼자 새로 정하는 길
+  r.post('/password', requireLogin, awrap(async (req) => {
+    const { current, next } = req.body || {};
+    const row = db.prepare(`SELECT password_hash FROM auth_users WHERE id = ?`).get(req.user.id);
+    const viaSocial = !current && socialFresh(req) && LM.allows(db, req.user.id, 'social');
+    if (!viaSocial) {
+      if (!(await pw.verify(String(current || ''), row.password_hash))) throw err(400, '지금 비밀번호가 맞지 않습니다');
+      if (String(next) === String(current)) throw err(400, '지금과 다른 비밀번호를 정하세요');
+    }
+    const bad = pw.checkStrength(next);
+    if (bad) throw err(400, bad);
+    db.prepare(`UPDATE auth_users SET password_hash = ?, must_change_pw = 0, failed_count = 0, locked_until = NULL, pw_changed_at = datetime('now','localtime'),
+      updated_at = datetime('now','localtime') WHERE id = ?`).run(await pw.hash(next), req.user.id);
+    db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND token_hash <> ?`).run(req.user.id, req.sessionHash);
+    if (viaSocial) db.prepare(`UPDATE auth_sessions SET login_how = 'social_pw_set' WHERE token_hash = ?`).run(req.sessionHash); // 한 번만
+    LM.markTempChanged(db, req.user.id);
+    log(req.user.login_id, req.user.id, true, viaSocial ? 'pw_set_after_social' : 'pw_change', req.ip || '');
+    return { ok: true };
+  }));
+
+  // ---------- 대리점별 로그인 · 비밀번호 찾기 방식 (core/login-methods) ----------
+  // ?agency_id= 는 클로 컴퍼니 관리자만 (없으면 내 대리점)
+  const pickAgency = (req) => (req.user.role === ROLES.CLO && req.query.agency_id != null && req.query.agency_id !== ''
+    ? Number(req.query.agency_id) : LM.agencyOf(db, req.user.id));
+  r.get('/login-methods', requireLogin, awrap((req) => {
+    const ag = pickAgency(req);
+    const m = LM.get(db, ag);
+    return { agency_id: ag, methods: m, caps: LM.capsOf(m), labels: LM.LABELS, defaults: LM.DEFAULTS, can_edit: LM.canSet(db, req.user.id, ag),
+      device_days: LM.deviceDays(db, ag), device_max: LM.DEVICE_MAX, log: LM.canSet(db, req.user.id, ag) ? LM.settingsLog(db, ag, 20) : [] };
+  }));
+  r.put('/login-methods', requireLogin, awrap((req) => {
+    const ag = pickAgency(req);
+    const b = req.body || {};
+    const m = {};
+    for (const k of LM.METHODS) if (b[k] !== undefined) m[k] = !!b[k];
+    if (b.device_days !== undefined) LM.setDeviceDays(db, req.user.id, ag, b.device_days); // 이 컴퓨터 기억 기간 (365일보다 길게는 안 됨)
+    const before = LM.get(db, ag);
+    const after = LM.set(db, req.user.id, ag, m);
+    log(req.user.login_id, req.user.id, true, `login_methods:${ag}:${LM.METHODS.filter((k) => before[k] !== after[k]).map((k) => `${k}=${after[k] ? 1 : 0}`).join(',') || '그대로'}`, req.ip || '');
+    return { agency_id: ag, methods: after, caps: LM.capsOf(after), labels: LM.LABELS, defaults: LM.DEFAULTS, can_edit: true,
+      device_days: LM.deviceDays(db, ag), device_max: LM.DEVICE_MAX, log: LM.settingsLog(db, ag, 20) };
+  }));
+
+  // ---------- 임시 비밀번호 발급 (상위 · 차상위 관리자 · 총무 · 본사관리자 · 클로) ----------
+  // 비밀번호는 이 응답에서 한 번만 보이고, DB 에는 해시만 · 기록 표에는 누가 · 누구에게 · 언제만 남는다
+  r.get('/temp-password/targets', requireLogin, awrap((req) => LM.tempTargets(db, req.user.id)));
+  r.post('/temp-password/:id', requireLogin, awrap((req) => LM.issueTemp(db, req.user.id, Number(req.params.id), { ip: req.ip })));
+  r.get('/temp-password/log', requireLogin, scope.requireRole(ROLES.ADMIN), awrap((req) => {
+    const rows = db.prepare(`SELECT id, user_id, login_id, issuer_login, issuer_role, how, created_at, used_at, changed_at FROM auth_temp_pw_log ORDER BY id DESC LIMIT 300`).all();
+    if (req.user.role === ROLES.CLO) return rows;
+    const ag = LM.agencyOf(db, req.user.id);
+    return rows.filter((x) => LM.agencyOf(db, x.user_id) === ag); // 자기 대리점 것만
+  }));
+
+  // ---------- 계정 관리 (본사관리자) ----------
+  const admin = [requireLogin, scope.requireRole(ROLES.ADMIN)];
+  const USER_SQL = `SELECT u.id, u.login_id, u.display_name, u.role, u.agent_id, u.active, u.must_change_pw, u.phone,
+      (SELECT GROUP_CONCAT(provider) FROM auth_social s WHERE s.user_id = u.id) AS socials,
+      u.last_login_at, u.created_at, (u.locked_until > datetime('now','localtime')) AS locked,
+      a.name AS agent_name, a.emp_no, a.position AS agent_position, o.name AS org_name
+    FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id LEFT JOIN org_units o ON o.id = a.org_unit_id`;
+
+  function checkUserInput(b, { creating }) {
+    if (b.role !== undefined && !LOGIN_ROLES.includes(b.role)) throw err(400, `역할은 ${LOGIN_ROLES.join('·')} 중 하나입니다`);
+    if (creating) {
+      if (!/^[A-Za-z0-9._-]{3,40}$/.test(String(b.login_id || ''))) throw err(400, '아이디는 영문·숫자·._- 3~40자입니다');
+      if (!b.role) throw err(400, '역할을 고르세요');
+    }
+    if (b.agent_id != null && b.agent_id !== '') {
+      if (!db.prepare(`SELECT id FROM agents WHERE id = ?`).get(b.agent_id)) throw err(400, '없는 FC입니다');
+    }
+    normPhone(b.phone);
+  }
+  // 비밀번호 찾기용 휴대폰: 숫자만 저장, 비우면 null
+  function normPhone(v) {
+    const d = String(v || '').replace(/\D/g, '');
+    if (d && !/^01\d{8,9}$/.test(d)) throw err(400, '휴대폰 번호를 정확히 입력해 주세요 (예: 010-1234-5678)');
+    return d || null;
+  }
+  const needsAgent = (role) => role === ROLES.AGENT || role === ROLES.MANAGER;
+  const activeOf = (role, exceptId) => db.prepare(`SELECT COUNT(*) AS n FROM auth_users WHERE role = ? AND active = 1 AND id <> ?`).get(role, exceptId).n;
+  // 마지막 본사관리자 = 그 대리점 안에서 (대리점마다 한 명은 남아야 함)
+  const activeAdmins = (exceptId) => db.prepare(`SELECT COUNT(*) AS n FROM auth_users WHERE role = ? AND active = 1 AND id <> ?
+    AND COALESCE(agency_id, -1) = COALESCE((SELECT agency_id FROM auth_users WHERE id = ?), -1)`).get(ROLES.ADMIN, exceptId, exceptId).n;
+  // 클로컴퍼니관리자 계정은 클로컴퍼니관리자만 만들고 · 바꾸고 · 비밀번호를 다시 주고 · 잠금을 풉니다 (본사관리자는 못 함)
+  const guardClo = (req, ...roles) => {
+    if (SPLIT && roles.includes(ROLES.CLO)) throw err(403, '따로 설치한 대리점에는 클로 컴퍼니 관리자 계정을 두지 않습니다');
+    if (req.user.role !== ROLES.CLO && roles.includes(ROLES.CLO)) throw err(403, '클로 컴퍼니 관리자 계정은 클로 컴퍼니 관리자만 다룰 수 있습니다');
+  };
+  const roleOf = (id) => (db.prepare(`SELECT role FROM auth_users WHERE id = ?`).get(Number(id)) || {}).role;
+  // 대리점 나누기(core/tenant): 계정 관리는 지금 보는 대리점 안만. 클로가 대리점을 안 골랐으면 클로 계정만. 대리점 하나 모드면 모두(지금처럼)
+  const userScope = (req) => {
+    if (!req.user.tenantOn) return { sql: '1=1', args: [] };
+    if (req.user.tenant) return req.user.role === ROLES.CLO ? { sql: '(u.agency_id = ? OR u.role = ?)', args: [req.user.tenant, ROLES.CLO] } : { sql: 'u.agency_id = ?', args: [req.user.tenant] };
+    return req.user.role === ROLES.CLO ? { sql: 'u.agency_id IS NULL AND u.role = ?', args: [ROLES.CLO] } : { sql: '0=1', args: [] };
+  };
+  const assertUserInScope = (req, id) => {
+    const sc = userScope(req);
+    if (!db.prepare(`SELECT 1 FROM auth_users u WHERE u.id = ? AND ${sc.sql}`).get(Number(id), ...sc.args)) throw err(404, '계정을 찾을 수 없습니다');
+  };
+  const assertAgentInScope = (req, agentId) => {
+    if (agentId == null || !req.user.tenantOn) return;
+    if (!(req.user.agencyAgentIds || []).includes(Number(agentId))) throw err(400, '없는 FC입니다');
+  };
+
+  r.get('/users', ...admin, awrap((req) => { const sc = userScope(req); return db.prepare(`${USER_SQL} WHERE ${sc.sql} ORDER BY u.active DESC, u.role, u.login_id`).all(...sc.args); }));
+
+  // { login_id, role, agent_id?, display_name?, password? } — password 를 비우면 임시 비밀번호를 만들어 한 번만 돌려준다
+  r.post('/users', ...admin, awrap(async (req) => {
+    const b = req.body || {};
+    checkUserInput(b, { creating: true });
+    guardClo(req, b.role);
+    const agent_id = b.agent_id === '' || b.agent_id == null ? null : Number(b.agent_id);
+    if (needsAgent(b.role) && !agent_id) throw err(400, '조직장·FC 계정은 FC를 연결해야 합니다');
+    assertAgentInScope(req, agent_id);
+    // 새 계정의 대리점 = 지금 보는 대리점 (클로 계정은 비움 = 모든 대리점 위)
+    const agency_id = b.role === ROLES.CLO ? null : req.user.tenantOn ? req.user.tenant : T.agencyOfAgent(db, agent_id) || LM.agencyOf(db, req.user.id) || null;
+    if (req.user.tenantOn && b.role !== ROLES.CLO && !agency_id) throw err(400, '대리점을 먼저 골라 주세요');
+    if (agent_id && db.prepare(`SELECT id FROM auth_users WHERE agent_id = ?`).get(agent_id)) throw err(400, '이 FC에게는 이미 계정이 있습니다');
+    if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(b.login_id)) throw err(400, '이미 있는 아이디입니다');
+    let temp = null, password = b.password;
+    if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
+    const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id) VALUES (?,?,?,?,?,?,1,?)`)
+      .run(String(b.login_id), await pw.hash(password), b.display_name || null, b.role, agent_id, normPhone(b.phone), agency_id);
+    const row = db.prepare(`${USER_SQL} WHERE u.id = ?`).get(rr.lastInsertRowid);
+    if (temp) LM.logTemp(db, { userId: row.id, issuer: req.user.id, how: '새 계정', ip: req.ip });
+    return temp ? { ...row, temp_password: temp } : row;
+  }));
+
+  // { role?, agent_id?, display_name?, active? }
+  r.put('/users/:id', ...admin, awrap((req) => {
+    const id = Number(req.params.id);
+    const cur = db.prepare(`SELECT * FROM auth_users WHERE id = ?`).get(id);
+    if (!cur) throw err(404, '계정을 찾을 수 없습니다');
+    assertUserInScope(req, id);
+    const b = req.body || {};
+    checkUserInput(b, { creating: false });
+    guardClo(req, cur.role, b.role);
+    const next = {
+      role: b.role ?? cur.role,
+      agent_id: b.agent_id === undefined ? cur.agent_id : (b.agent_id === '' || b.agent_id == null ? null : Number(b.agent_id)),
+      display_name: b.display_name === undefined ? cur.display_name : (b.display_name || null),
+      active: b.active === undefined ? cur.active : (b.active ? 1 : 0),
+      phone: b.phone === undefined ? cur.phone : normPhone(b.phone),
+    };
+    if (needsAgent(next.role) && !next.agent_id) throw err(400, '조직장·FC 계정은 FC를 연결해야 합니다');
+    if (next.agent_id !== cur.agent_id) assertAgentInScope(req, next.agent_id);
+    if (next.agent_id && db.prepare(`SELECT id FROM auth_users WHERE agent_id = ? AND id <> ?`).get(next.agent_id, id)) throw err(400, '이 FC에게는 이미 계정이 있습니다');
+    if (cur.role === ROLES.ADMIN && cur.active && (next.role !== ROLES.ADMIN || !next.active) && activeAdmins(id) === 0)
+      throw err(400, '마지막 본사관리자 계정은 역할을 바꾸거나 중지할 수 없습니다');
+    if (cur.role === ROLES.CLO && cur.active && (next.role !== ROLES.CLO || !next.active) && activeOf(ROLES.CLO, id) === 0)
+      throw err(400, '마지막 클로 컴퍼니 관리자 계정은 역할을 바꾸거나 중지할 수 없습니다');
+    db.prepare(`UPDATE auth_users SET role=?, agent_id=?, display_name=?, active=?, phone=?, updated_at=datetime('now','localtime') WHERE id=?`)
+      .run(next.role, next.agent_id, next.display_name, next.active, next.phone, id);
+    // 역할·연결·사용 여부가 바뀌면 기존 로그인은 끊는다
+    if (next.role !== cur.role || next.agent_id !== cur.agent_id || next.active !== cur.active)
+      db.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).run(id);
+    return db.prepare(`${USER_SQL} WHERE u.id = ?`).get(id);
+  }));
+
+  // 임시 비밀번호 발급 (한 번만 보여 줌) + 잠금 해제 + 기존 로그인 끊기
+  r.post('/users/:id/reset-password', ...admin, awrap(async (req) => {
+    const id = Number(req.params.id);
+    if (!db.prepare(`SELECT id FROM auth_users WHERE id = ?`).get(id)) throw err(404, '계정을 찾을 수 없습니다');
+    assertUserInScope(req, id);
+    guardClo(req, roleOf(id));
+    const temp = pw.randomPassword(10);
+    db.prepare(`UPDATE auth_users SET password_hash=?, must_change_pw=1, failed_count=0, locked_until=NULL, updated_at=datetime('now','localtime') WHERE id=?`)
+      .run(await pw.hash(temp), id);
+    db.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).run(id);
+    LM.logTemp(db, { userId: id, issuer: req.user.id, how: req.user.role === ROLES.CLO ? '클로' : '본사관리자', ip: req.ip });
+    return { ok: true, temp_password: temp };
+  }));
+
+  r.post('/users/:id/unlock', ...admin, awrap((req) => {
+    assertUserInScope(req, req.params.id);
+    guardClo(req, roleOf(req.params.id));
+    db.prepare(`UPDATE auth_users SET failed_count=0, locked_until=NULL WHERE id=?`).run(Number(req.params.id));
+    return { ok: true };
+  }));
+
+  r.get('/login-log', ...admin, awrap((req) => {
+    const sc = userScope(req);
+    if (sc.sql === '1=1') return db.prepare(`SELECT * FROM auth_login_log ORDER BY id DESC LIMIT 300`).all();
+    return db.prepare(`SELECT l.* FROM auth_login_log l JOIN auth_users u ON u.id = l.user_id WHERE ${sc.sql} ORDER BY l.id DESC LIMIT 300`).all(...sc.args);
+  }));
+
+  // 계정 화면에서 FC 고를 때 쓰는 최소 목록 (조직 모듈 권한과 무관하게 관리자만)
+  r.get('/agents', ...admin, awrap((req) => {
+    const sc = scope.agentScope(req, 'a.id');
+    return db.prepare(`SELECT a.id, a.name, a.emp_no, a.position, a.status, o.name AS org_name
+    FROM agents a LEFT JOIN org_units o ON o.id = a.org_unit_id WHERE ${sc.sql} ORDER BY a.name`).all(...sc.args);
+  }));
+
+  // ---------- 대리점 나누기: 클로 컴퍼니 관리자 '보는 대리점' (core/tenant) ----------
+  r.get('/agencies', requireLogin, scope.requireRole(ROLES.CLO), awrap((req) => ({ on: T.on(db), view_agency_id: req.user.view_agency_id, agencies: T.agencies(db) })));
+  r.put('/view-agency', requireLogin, scope.requireRole(ROLES.CLO), awrap((req) => {
+    if (req.user.role !== ROLES.CLO) throw err(403, '클로 컴퍼니 관리자만 대리점을 골라 봅니다');
+    const v = T.setView(db, req.user, req.sessionHash, (req.body || {}).agency_id ?? null, req.ip);
+    return { view_agency_id: v };
+  }));
+  // 클로가 우리 대리점 자료를 본 기록 — 그 대리점 본사관리자(클로는 고른 대리점)
+  r.get('/agency-view-log', ...admin, awrap((req) => {
+    const ag = req.user.tenant || (!req.user.tenantOn ? LM.agencyOf(db, req.user.id) : null);
+    if (!ag) throw err(400, '대리점을 먼저 골라 주세요');
+    return T.viewLog(db, ag);
+  }));
+
+  app.use('/api', authenticate);   // 모든 /api 요청에 req.user 채우기
+  app.use('/api/auth', r);         // 로그인·로그아웃은 로그인 없이 통과, 나머지는 각 라우트가 검사
+  app.use('/api', requireLogin);   // 이 아래에 붙는 /api/* 는 전부 로그인 필요(401)
+  return { authenticate, requireLogin };
+}
+
+module.exports = { attach, ...scope };

@@ -1,0 +1,10 @@
+{
+  "name": "clo-login",
+  "version": "1.0.0",
+  "private": true,
+  "description": "클로 프로젝트 공통 로그인 서버 (창고 부품 07 · 원본은 스텝 로그인에서 떼어 옴)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test 시험/" },
+  "engines": { "node": ">=22.5" },
+  "dependencies": { "@simplewebauthn/server": "14.0.3", "express": "4.21.2" }
+}

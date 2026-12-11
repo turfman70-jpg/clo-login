@@ -1,0 +1,102 @@
+// 클로 로그인 시험 — 임시 DB · 다른 포트로 따로 띄움(실제 data/clo-login.db · 스텝은 건드리지 않음)
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const ROOT = path.join(__dirname, '..');
+const 임시 = path.join(__dirname, '임시');
+const PORT = 4991, URL0 = `http://localhost:${PORT}`;
+const 비번 = { clo: 'T' + crypto.randomBytes(9).toString('hex') + '9', admin: 'T' + crypto.randomBytes(9).toString('hex') + '9' };
+let p;
+
+function 브라우저() {
+  const jar = {};
+  return {
+    jar,
+    async f(u, opt = {}) {
+      const r = await fetch(URL0 + u, { redirect: 'manual', ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}), Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
+      for (const c of r.headers.getSetCookie()) { const [kv] = c.split(';'); const i = kv.indexOf('='); const k = kv.slice(0, i), v = kv.slice(i + 1); if (/Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(c) || v === '') delete jar[k]; else jar[k] = v; }
+      return r;
+    },
+    로그인(id, pw, remember) { return this.f('/api/auth/login', { method: 'POST', body: JSON.stringify({ login_id: id, password: pw, remember }) }); },
+  };
+}
+
+before(async () => {
+  fs.rmSync(임시, { recursive: true, force: true }); fs.mkdirSync(임시, { recursive: true });
+  p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, CLO_LOGIN_PORT: String(PORT), CLO_DB: path.join(임시, 'test-clo.db'), GA_DB: '', STEP_CLO_PASSWORD: 비번.clo, STEP_ADMIN_PASSWORD: 비번.admin, STEP_TOKEN_SECRET: crypto.randomBytes(16).toString('hex'), PORT: '' } });
+  for (let i = 0; i < 80; i++) { try { if ((await fetch(URL0 + '/api/health')).ok) return; } catch { /* 아직 */ } await new Promise((r) => setTimeout(r, 250)); }
+  throw new Error('안 켜짐');
+});
+after(() => { try { p.kill(); } catch { /* */ } setTimeout(() => fs.rmSync(임시, { recursive: true, force: true }), 500); });
+
+test('켜짐 · 첫 계정 2개(clo · admin)', async () => {
+  const h = await (await fetch(URL0 + '/api/health')).json();
+  assert.strictEqual(h.ok, true);
+  assert.ok(h.계정 >= 2);
+});
+
+test('로그인 · 쿠키 이름은 clo_sid · clo_dk(스텝과 안 부딪침) · me 역할', async () => {
+  const b = 브라우저();
+  assert.strictEqual((await b.로그인('clo', 비번.clo, true)).status, 200);
+  assert.ok(b.jar.clo_sid); assert.ok(b.jar.clo_dk);
+  assert.ok(!b.jar.step_sid);
+  const me = await (await b.f('/api/auth/me')).json();
+  assert.strictEqual((me.user || me).role, '클로컴퍼니관리자');
+});
+
+test('틀린 비밀번호 거절', async () => {
+  assert.strictEqual((await 브라우저().로그인('clo', 'x' + 비번.clo, false)).status, 401);
+});
+
+test('이 컴퓨터 기억 365일 · 세션 없이 다시 들어감', async () => {
+  const b = 브라우저();
+  const r = await b.로그인('clo', 비번.clo, true);
+  const dk = r.headers.getSetCookie().find((c) => c.startsWith('clo_dk='));
+  const age = Number((/Max-Age=(\d+)/i.exec(dk) || [])[1] || 0) || (Date.parse((/Expires=([^;]+)/i.exec(dk) || [])[1]) - Date.now()) / 1000;
+  assert.ok(age > 364 * 86400, '기억 기간 ' + age);
+  delete b.jar.clo_sid;
+  assert.strictEqual((await b.f('/api/auth/me')).status, 401);
+  assert.strictEqual((await b.f('/api/auth/device-login', { method: 'POST' })).status, 200);
+  assert.strictEqual((await b.f('/api/auth/me')).status, 200);
+});
+
+test('로그인 방식 기본 B+C · 기억 기간 365', async () => {
+  const b = 브라우저();
+  await b.로그인('clo', 비번.clo, false);
+  const r = await b.f('/api/auth/login-methods');
+  assert.strictEqual(r.status, 200);
+  const d = await r.json();
+  assert.strictEqual(d.methods.B, true); assert.strictEqual(d.methods.C, true); assert.strictEqual(d.methods.A, false);
+  assert.strictEqual(Number(d.device_days), 365);
+});
+
+test('토큰 발급 → 확인(같은 PC) → 로그아웃하면 무효', async () => {
+  const b = 브라우저();
+  await b.로그인('clo', 비번.clo, false);
+  const t = await (await b.f('/api/auth/token', { method: 'POST', body: JSON.stringify({ aud: 'han' }) })).json();
+  assert.ok(t.token);
+  const v = await fetch(URL0 + '/api/auth/token/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t.token, aud: 'han' }) });
+  assert.strictEqual(v.status, 200);
+  assert.strictEqual((await v.json()).login_id, 'clo');
+  await b.f('/api/auth/logout', { method: 'POST' });
+  const v2 = await fetch(URL0 + '/api/auth/token/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t.token, aud: 'han' }) });
+  assert.strictEqual(v2.status, 401);
+});
+
+test('스텝에서 가져오기(스텝 DB 는 읽기만) — 있을 때만', { skip: !fs.existsSync(path.join(ROOT, '..', '스텝시스템', 'data', 'ga.db')) }, () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const 원본 = path.join(ROOT, '..', '스텝시스템', 'data', 'ga.db');
+  const 전 = fs.statSync(원본).mtimeMs;
+  const out = require('node:child_process').spawnSync(process.execPath, ['가져오기.js', 원본], { cwd: ROOT, env: { ...process.env, CLO_DB: path.join(임시, 'test-import.db'), GA_DB: '' }, encoding: 'utf8' });
+  assert.strictEqual(out.status, 0, out.stderr);
+  const db = new DatabaseSync(path.join(임시, 'test-import.db'), { readOnly: true });
+  const src = new DatabaseSync(원본, { readOnly: true });
+  for (const t of ['auth_users', 'org_units', 'agents']) assert.strictEqual(db.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n, src.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n, t);
+  db.close(); src.close();
+  assert.strictEqual(fs.statSync(원본).mtimeMs, 전, '스텝 DB 안 바뀜');
+});
