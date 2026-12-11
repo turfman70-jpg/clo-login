@@ -171,3 +171,26 @@ test('누가 넘겨준 요청(X-Forwarded-For)은 같은 PC로 안 믿음 — �
   const r2 = await fetch(URL0 + '/api/auth/sync/org', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: '{}' });
   assert.strictEqual(r2.status, 404);
 });
+
+test('데이터 관리 읽기: 로그인 기록 · 계정 목록 — 클로컴퍼니관리자만 · 비밀번호 · 해시 안 나감 (사장님 2026-12-11)', async () => {
+  assert.strictEqual((await fetch(URL0 + '/api/auth/logins')).status, 401);
+  assert.strictEqual((await fetch(URL0 + '/api/auth/accounts')).status, 401);
+  const b = 브라우저();
+  await b.f('/api/auth/login', { method: 'POST', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537' }, body: JSON.stringify({ login_id: '10001', password: 'Wrong123!x' }) });
+  const ok = await b.f('/api/auth/login', { method: 'POST', headers: { 'User-Agent': 'Mozilla/5.0 (iPhone) Safari/604' }, body: JSON.stringify({ login_id: '10001', password: 처음비번 }) });
+  assert.strictEqual(ok.status, 200);
+  const 기록 = await (await b.f('/api/auth/logins?limit=2')).json();
+  assert.strictEqual(기록.기록.length, 2);
+  const [최근, 그전] = 기록.기록;
+  assert.ok(최근.id > 그전.id, '최근 순서');
+  assert.strictEqual(최근.성공, true); assert.strictEqual(최근.아이디, '10001'); assert.strictEqual(최근.기기, 'iPhone/iPad · Safari');
+  assert.strictEqual(그전.성공, false); assert.strictEqual(그전.까닭, '비밀번호 틀림'); assert.strictEqual(그전.기기, 'Windows · Chrome');
+  assert.ok(기록.다음before);
+  const 다음 = await (await b.f(`/api/auth/logins?limit=2&before=${기록.다음before}`)).json();
+  assert.ok(다음.기록.every((r) => r.id < 기록.다음before));
+  const 계정 = await b.f('/api/auth/accounts'); const 글 = await 계정.text();
+  assert.strictEqual(계정.status, 200);
+  assert.ok(!/password|hash|token|비밀번호/i.test(글), '비밀번호 · 해시 · 토큰 없음');
+  const 사장님 = JSON.parse(글).계정.find((a) => a.아이디 === '10001');
+  assert.strictEqual(사장님.역할, '클로컴퍼니관리자'); assert.strictEqual(사장님.상태, '사용 중'); assert.ok(사장님.마지막로그인);
+});

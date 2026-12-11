@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const express = require('express');
 const pw = require('./password');
 const scope = require('./scope');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const 지금요청 = new AsyncLocalStorage(); // 로그인 기록에 기기 정보를 남기려고
 const { ROLES } = scope;
 const mysolve = require('../../core/mysolve-access'); // 조직 단위 '마이설계 사용' (org_units.use_mysolve)
 const LM = require('../../core/login-methods');       // 대리점별 로그인 · 비밀번호 찾기 방식 · 임시 비밀번호 (판단은 여기 한 곳)
@@ -196,8 +198,12 @@ function attach(app, db) {
   } else ensureClo(db);
   mysolve.ensure(db); // org_units.use_mysolve 칸 · 처음 값(본사만 켬)
 
-  const log = (login_id, user_id, ok, reason, ip) =>
-    db.prepare(`INSERT INTO auth_login_log (login_id, user_id, ok, reason, ip) VALUES (?,?,?,?,?)`).run(String(login_id || '').slice(0, 80), user_id ?? null, ok ? 1 : 0, reason || null, ip || null);
+  // 로그인 기록에 기기(브라우저) 정보도 남김 — 클로 프로 '데이터 관리' (사장님 2026-12-11)
+  if (!db.prepare('PRAGMA table_info(auth_login_log)').all().some((c) => c.name === 'user_agent')) db.exec('ALTER TABLE auth_login_log ADD COLUMN user_agent TEXT');
+  const log = (login_id, user_id, ok, reason, ip) => {
+    const ua = String((지금요청.getStore() || { headers: {} }).headers['user-agent'] || '').slice(0, 300) || null;
+    db.prepare(`INSERT INTO auth_login_log (login_id, user_id, ok, reason, ip, user_agent) VALUES (?,?,?,?,?,?)`).run(String(login_id || '').slice(0, 80), user_id ?? null, ok ? 1 : 0, reason || null, ip || null, ua);
+  };
 
   function newSession(req, res, userId, how) {
     const token = crypto.randomBytes(32).toString('base64url');
@@ -692,6 +698,8 @@ function attach(app, db) {
   }));
 
   app.use('/api', authenticate);   // 모든 /api 요청에 req.user 채우기
+  app.use('/api/auth', (req, res, next) => 지금요청.run(req, next));
+  require('../data-api')(app, db, ROLES); // GET /api/auth/logins · /api/auth/accounts (클로컴퍼니관리자만)
   app.use('/api/auth', r);         // 로그인·로그아웃은 로그인 없이 통과, 나머지는 각 라우트가 검사
   app.use('/api', requireLogin);   // 이 아래에 붙는 /api/* 는 전부 로그인 필요(401)
   return { authenticate, requireLogin };
