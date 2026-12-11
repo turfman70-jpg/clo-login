@@ -16,9 +16,10 @@ if (믿는프록시) app.set('trust proxy', 믿는프록시);
 app.use(express.json({ limit: '100kb' }));
 app.use((req, res, next) => { res.set('Cache-Control', 'no-store'); res.set('X-Frame-Options', 'DENY'); next(); });
 
+const 환경상태 = {}; // 아래 환경비밀번호맞추기 결과(값 없이 상태만)
 app.get('/api/health', (req, res) => {
   const n = db.prepare('SELECT COUNT(*) AS n FROM auth_users WHERE active = 1').get().n;
-  res.json({ ok: true, 이름: '클로 로그인', 계정: n });
+  res.json({ ok: true, 이름: '클로 로그인', 계정: n, 비밀번호: 환경상태 });
 });
 app.get('/', (req, res) => res.type('text').send('클로 로그인 서버입니다. 로그인 화면은 클로 입구에서 엽니다.'));
 
@@ -34,6 +35,24 @@ const 사장님아이디 = process.env.CLO_OWNER_ID || '10001';
   db.prepare('INSERT INTO auth_users (login_id, password_hash, display_name, role, must_change_pw) VALUES (?, ?, ?, ?, 0)')
     .run(사장님아이디, admin.password_hash, '사장님', auth.ROLES.CLO);
   console.log(`[클로 로그인] 사장님 계정 ${사장님아이디} 을 만들었어요(비밀번호 = admin 과 같음)`);
+})();
+
+// Render 화면에 넣은 비밀번호를 켤 때마다 그대로 맞춤 (2026-12-11 · 사장님이 넣은 값으로 들어가게, 잠금도 풂)
+//   STEP_ADMIN_PASSWORD → admin · 사장님(10001) / STEP_CLO_PASSWORD → clo. 값은 기록 · 화면 어디에도 안 남기고 상태만 /api/health 에.
+(function 환경비밀번호맞추기() {
+  const pwLib = require('./src/auth/password');
+  const 맞출것 = [['admin', 'STEP_ADMIN_PASSWORD'], [사장님아이디, 'STEP_ADMIN_PASSWORD'], ['clo', 'STEP_CLO_PASSWORD']];
+  for (const [아이디, 이름] of 맞출것) {
+    const raw = process.env[이름];
+    if (!raw) { 환경상태[아이디] = '환경값 없음'; continue; }
+    const v = raw.trim();
+    const bad = pwLib.checkStrength(v);
+    if (bad) { 환경상태[아이디] = `${이름} 가 규칙(8자리 이상 · 숫자 · 문자 · 특수문자)에 안 맞아 적용 안 함`; continue; }
+    const r = db.prepare(`UPDATE auth_users SET password_hash = ?, failed_count = 0, locked_until = NULL, active = 1, must_change_pw = 0,
+      updated_at = datetime('now','localtime') WHERE login_id = ?`).run(pwLib.hashSync(v), 아이디);
+    환경상태[아이디] = r.changes ? `${이름} 적용 · 잠금 풂` : '계정 없음';
+  }
+  console.log('[클로 로그인] 환경 비밀번호:', 환경상태);
 })();
 
 app.use((req, res) => res.status(404).json({ error: '없는 주소입니다' }));
