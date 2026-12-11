@@ -87,7 +87,7 @@ const DEVICE_KEY = 'device_days', DEVICE_MAX = 36500;
 function deviceDays(db, agencyId) {
   const r = db.prepare(`SELECT value FROM agency_settings WHERE agency_id = ? AND key = ?`).get(Number(agencyId) || 0, DEVICE_KEY);
   const n = r ? Math.floor(Number(r.value)) : NaN;
-  return DEVICE_MAX; // 사장님 결정 2026-12-11: 기억 기간 제한 없음 · 대리점이 줄이는 기능 없음
+  return require('./login-rules').rememberDays(); // 규칙 한곳(core/login-rules) · 대리점이 줄이는 기능 없음
 }
 const deviceDaysFor = (db, u) => deviceDays(db, agencyOf(db, u));
 function setDeviceDays(db, user, agencyId, days) {
@@ -142,7 +142,8 @@ function get(db, agencyId) {
   try { v = r && r.value ? JSON.parse(r.value) : {}; } catch { v = {}; }
   for (const [o, n] of Object.entries(LEGACY)) if (typeof v[o] === 'boolean' && typeof v[n] !== 'boolean') v[n] = v[o];
   const out = {};
-  for (const m of METHODS) out[m] = typeof v[m] === 'boolean' ? v[m] : DEFAULTS[m];
+  const 처음 = require('./login-rules').current().methods; // 처음 값 = 클로 프로 '로그인 규칙'
+  for (const m of METHODS) out[m] = typeof v[m] === 'boolean' ? v[m] : 처음[m];
   return out;
 }
 

@@ -22,7 +22,7 @@ const COOKIE = process.env.CLO_DK_COOKIE || 'clo_dk'; // 클로 로그인: 스�
 // 기간 (사장님 결정 2026-12-11): 제한 없음 · 대리점이 줄이는 기능 없음 · 기기 수 제한 없음 · 비밀번호 바뀌어도 안 끊음.
 // 날짜 칸이 필요해 100년으로 둠(브라우저 쿠키는 쓸 때마다 다시 심음).
 const MAX_DAYS = 36500;
-function daysFor() { return MAX_DAYS; }
+function daysFor() { return require('./login-rules').rememberDays(); } // 규칙 한곳(core/login-rules)
 
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 const pwSig = (hash) => sha('pw:' + (hash || ''));

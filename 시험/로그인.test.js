@@ -145,3 +145,21 @@ test('서버가 다시 켜지고 DB가 처음으로 돌아가도 이 컴퓨터 �
   const 가짜 = 브라우저(); 가짜.jar.clo_dk = b2.jar.clo_dk.slice(0, -3) + 'AAA';
   assert.strictEqual((await 가짜.f('/api/auth/device-login', { method: 'POST' })).status, 401);
 });
+
+test('로그인 규칙 한곳: 읽기는 누구나 · 고치기는 클로컴퍼니관리자만 · 고친 값이 바로 적용 (사장님 2026-12-11)', async () => {
+  const 손님 = 브라우저();
+  const g = await (await 손님.f('/api/auth/rules')).json();
+  assert.strictEqual(g.규칙.owner_id, '10001');
+  assert.strictEqual(g.안내, '8자리 이상 · 숫자 · 문자 · 특수문자');
+  assert.strictEqual(g.규칙.remember_unlimited, true);
+  assert.deepStrictEqual(g.규칙.methods, { A: false, B: true, C: true });
+  assert.strictEqual((await 손님.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ pw_min: 10 }) })).status, 401);
+  const b = 브라우저();
+  assert.strictEqual((await b.로그인('10001', 처음비번, false)).status, 200);
+  const p = await (await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ pw_min: 12 }) })).json();
+  assert.strictEqual(p.안내, '12자리 이상 · 숫자 · 문자 · 특수문자');
+  const r = await b.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 처음비번, next: 'Ab1!xyzw9' }) });
+  assert.strictEqual(r.status, 400); // 9자리 → 12자리 규칙에 걸림
+  assert.ok(p.기록.length >= 1);
+  assert.strictEqual((await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ pw_min: 8 }) })).status, 200);
+});

@@ -91,8 +91,8 @@ function ensureFirst(db, { role, login, display, envName, fileName, label }) {
 }
 // 서비스 운영사 '클로 컴퍼니' 관리자 (2026-12-09 사장님) — 마이설계 관리자 창 · 모든 법인대리점 관리
 // 사장님 결정 2026-12-11: 사장님 관리자 아이디는 10001 하나. 세션이 만든 clo · admin 자동 계정은 없앰. 비밀번호 = 환경변수 STEP_ADMIN_PASSWORD(Render 화면)
-const OWNER_ID = process.env.CLO_OWNER_ID || '10001';
-const ensureClo = (db) => ensureFirst(db, { role: ROLES.CLO, login: OWNER_ID, display: '사장님', envName: 'STEP_ADMIN_PASSWORD', fileName: '초기사장님', label: '사장님(클로 컴퍼니 관리자)' });
+const LR = require('../../core/login-rules'); // 로그인 규칙 한곳 (사장님 아이디 · 비밀번호 · 기억 · 방식)
+const ensureClo = (db) => ensureFirst(db, { role: ROLES.CLO, login: LR.current().owner_id, display: '사장님', envName: 'STEP_ADMIN_PASSWORD', fileName: '초기사장님', label: '사장님(클로 컴퍼니 관리자)' });
 function removeSessionMadeAccounts(db) {
   const ids = db.prepare("SELECT id FROM auth_users WHERE login_id IN ('clo', 'admin')").all().map((r) => r.id);
   for (const id of ids) {
@@ -185,6 +185,7 @@ function attach(app, db) {
   LM.ensure(db); // 대리점별 로그인 방식(agency_settings) · 임시 비밀번호 기록(auth_temp_pw_log)
   db.prepare(`DELETE FROM auth_sessions WHERE expires_at <= datetime('now','localtime')`).run();
   migrateRoleCheck(db);
+  LR.ensure(db);
   removeSessionMadeAccounts(db);
   // 떼어 낸 설치('클로 컴퍼니도 보지 말라')에는 클로 컴퍼니 관리자 계정을 만들지 않고, 혹시 있으면 중지 · 로그인 끊기
   const SPLIT = T.isSplit(db);
@@ -312,6 +313,15 @@ function attach(app, db) {
   }
   const dropDevice = (req, res) => res.clearCookie(DK.COOKIE, DK.cookieOpts(req.secure));
   // 로그인 화면이 열릴 때: 기억한 컴퓨터면 바로 들어감
+  // ---------- 로그인 규칙 (클로 프로 '로그인 규칙' 칸 · 사장님 2026-12-11) ----------
+  r.get('/rules', awrap((req) => ({ 규칙: LR.current(), 안내: LR.ruleText(), 처음값: LR.DEFAULTS, 기록: req.user && req.user.role === ROLES.CLO ? LR.log(db) : undefined })));
+  r.put('/rules', requireLogin, awrap((req) => {
+    if (req.user.role !== ROLES.CLO) throw err(403, '로그인 규칙은 클로 컴퍼니 관리자만 바꿉니다');
+    const 규칙 = LR.save(db, req.body || {}, req.user.login_id);
+    log(req.user.login_id, req.user.id, true, 'rules_change', req.ip);
+    return { 규칙, 안내: LR.ruleText(), 기록: LR.log(db) };
+  }));
+
   r.post('/device-login', awrap((req, res) => {
     const token = DK.readCookie(req.headers.cookie);
     if (!token) throw err(401, '기억한 로그인 정보가 없습니다');

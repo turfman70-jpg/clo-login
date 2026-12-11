@@ -41,9 +41,10 @@ const DUMMY = hashSync(crypto.randomBytes(12).toString('hex'));
 const RULE_TEXT = '8자리 이상 · 숫자 · 문자 · 특수문자';
 function checkStrength(pw) {
   pw = String(pw || '');
-  if (pw.length < MIN_LEN) return `비밀번호는 ${RULE_TEXT}를 모두 넣어 주세요`;
+  const R = require('../../core/login-rules'), r = R.current(), 글 = R.ruleText(r); // 규칙은 한곳(core/login-rules)에서
+  if (pw.length < r.pw_min) return `비밀번호는 ${글}를 모두 넣어 주세요`;
   if (pw.length > 200) return '비밀번호가 너무 깁니다';
-  if (!/[0-9]/.test(pw) || !/[A-Za-z가-힣]/.test(pw) || !/[^0-9A-Za-z가-힣\s]/.test(pw)) return `비밀번호는 ${RULE_TEXT}를 모두 넣어 주세요`;
+  if ((r.pw_digit && !/[0-9]/.test(pw)) || (r.pw_letter && !/[A-Za-z가-힣]/.test(pw)) || (r.pw_special && !/[^0-9A-Za-z가-힣\s]/.test(pw))) return `비밀번호는 ${글}를 모두 넣어 주세요`;
   return null;
 }
 

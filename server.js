@@ -34,7 +34,7 @@ app.get('/', (req, res) => res.type('text').send('클로 로그인 서버입니�
 
 auth.attach(app, db);
 
-const 사장님아이디 = process.env.CLO_OWNER_ID || '10001'; // 계정은 src/auth (ensureClo) 가 만듦
+const 사장님아이디 = require('./core/login-rules').current().owner_id; // 규칙 한곳 · 계정은 src/auth (ensureClo) 가 만듦
 
 // Render 화면에 넣은 비밀번호를 켤 때마다 그대로 맞춤 (2026-12-11 · 사장님이 넣은 값으로 들어가게, 잠금도 풂)
 //   STEP_ADMIN_PASSWORD → 사장님(10001). 값은 기록 · 화면 어디에도 안 남기고 상태만 /api/health 에.
