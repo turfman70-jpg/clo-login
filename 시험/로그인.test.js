@@ -271,6 +271,18 @@ test('데이터 관리 읽기: 로그인 기록 · 계정 목록 — 클로컴�
 });
 
 
+test('내 정보: 본인 이름 고치기 PUT /me — 로그인한 사람만 · 빈 이름 · 30자 넘으면 거절 (창고 36 · 2026-12-14 사장님)', async () => {
+  assert.strictEqual((await 브라우저().f('/api/auth/me', { method: 'PUT', body: JSON.stringify({ name: '아무개' }) })).status, 401);
+  const b = 브라우저();
+  assert.strictEqual((await b.로그인('10001', 처음비번, false)).status, 200);
+  assert.strictEqual((await b.f('/api/auth/me', { method: 'PUT', body: JSON.stringify({ name: '  ' }) })).status, 400);
+  assert.strictEqual((await b.f('/api/auth/me', { method: 'PUT', body: JSON.stringify({ name: '가'.repeat(31) }) })).status, 400);
+  const r = await b.f('/api/auth/me', { method: 'PUT', body: JSON.stringify({ name: '클로컴퍼니관리자' }) });
+  assert.strictEqual(r.status, 200, await r.text());
+  const me = await (await b.f('/api/auth/me')).json();
+  assert.strictEqual(me.name, '클로컴퍼니관리자'); assert.strictEqual(me.login_id, '10001');
+});
+
 test('화면에서 바꾼 비밀번호는 서버가 다시 켜져도 유지 — 환경값으로 덮어쓰지 않음 (사장님 2026-12-12 "가로 해")', async () => {
   const 새비번 = 'N' + crypto.randomBytes(8).toString('hex') + '7#';
   const b = 브라우저();
@@ -284,4 +296,15 @@ test('화면에서 바꾼 비밀번호는 서버가 다시 켜져도 유지 — 
   assert.strictEqual((await 브라우저().로그인('10001', 처음비번, false)).status, 401, '환경값(처음 비밀번호)으로는 안 들어감');
   const h = await (await fetch(URL0 + '/api/health')).json();
   assert.match(h.비밀번호['10001'], /유지/);
+});
+
+test('창고 부품 복사본: /parts/35/pw-rule.js · /parts/36/my-bar.js 를 내줌 · 창고 원본과 같음 (2026-12-14)', async () => {
+  for (const u of ['/parts/35/pw-rule.js', '/parts/36/my-bar.js']) { const r = await fetch(URL0 + u); assert.strictEqual(r.status, 200, u); assert.match(r.headers.get('content-type'), /javascript/); }
+  assert.strictEqual((await fetch(URL0 + '/parts/36/../../server.js')).status, 404);
+  assert.strictEqual((await fetch(URL0 + '/parts/1/x.js')).status, 404);
+  const 창고 = path.join(ROOT, '..', '공통부품창고', '부품');
+  if (fs.existsSync(창고)) {
+    assert.strictEqual(fs.readFileSync(path.join(ROOT, 'parts', '36', 'my-bar.js'), 'utf8'), fs.readFileSync(path.join(창고, '36_내정보줄', 'web', 'my-bar.js'), 'utf8'), '36 창고 원본과 다름 — 두 곳 같이');
+    assert.strictEqual(fs.readFileSync(path.join(ROOT, 'src', 'auth', 'pw-rule.js'), 'utf8'), fs.readFileSync(path.join(창고, '35_비밀번호규칙', 'web', 'pw-rule.js'), 'utf8'), '35 창고 원본과 다름 — 두 곳 같이');
+  }
 });

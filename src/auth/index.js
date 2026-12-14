@@ -379,6 +379,19 @@ function attach(app, db) {
     return me;
   }));
 
+  // 본인 이름 고치기 { name } — 메인 창 맨 위 줄 '내 정보' 창(창고 36 내 정보 줄 · 한공구 MyInfoModal 에서 뗌 · 2026-12-14 사장님)
+  //   아이디(사번) · 역할 · 사업장 · 직급은 본인이 못 고침(직원 등록에서) · 처음 비밀번호 상태면 먼저 비밀번호부터
+  r.put('/me', requireLogin, awrap((req) => {
+    const name = String((req.body || {}).name ?? '').trim();
+    if (!name) throw err(400, '이름을 넣어 주세요');
+    if (name.length > 30) throw err(400, '이름은 30자까지예요');
+    const f = db.prepare('SELECT first_pw, login_id FROM auth_users WHERE id = ?').get(req.user.id);
+    if (f && f.first_pw && LR.current().first_pw_is_id && f.login_id !== LR.current().owner_id) throw err(403, '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요');
+    db.prepare(`UPDATE auth_users SET display_name = ?, updated_at = datetime('now','localtime') WHERE id = ?`).run(name, req.user.id);
+    log(req.user.login_id, req.user.id, true, 'name_change', req.ip || '');
+    return { ok: true, name };
+  }));
+
   // 아이디·비밀번호 찾기(휴대폰 본인인증) · 소셜 로그인 — 같은 시험 모드 판단(testOn)을 모의 인증에도 쓴다
   const ctx = { db, r, testOn, log, err, awrap, requireLogin, pw, ROLES, LOGIN_ROLES, loginBlock, finishLogin, parseCookies, LM };
   require('./recovery')(ctx);
