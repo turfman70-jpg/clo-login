@@ -14,7 +14,8 @@
 //   })
 //   · 클로 로그인과 같은 주소(클로 프로 · 클로 로그인)면 '내 정보' 창이 그 자리에서 열림.
 //   · 다른 주소(ms-adm · st-adm …)면 클로 프로의 '내 정보' 화면으로 갔다가 [돌아가기]로 원래 화면에 돌아옴 (다른 주소는 클로 쿠키를 못 씀).
-//   · 클로 로그인을 안 쓰는 곳(한공구 자체 계정)은 길: { 보기, 이름, 비밀번호, 휴대폰, 기기 } · 몸: { 이름(name), 비밀번호(지금, 새) } · 머리() · 이름뒤(답) 로 그 프로그램 길을 넘김.
+//   · 클로 로그인을 안 쓰는 곳(한공구 자체 계정)은 길: { 보기, 이름, 비밀번호, 휴대폰, 기기, 모두끊기: { 주소, 방법 } } · 몸: { 이름(name, email), 비밀번호(지금, 새) } · 머리() · 이름뒤(답, name, email) 로 그 프로그램 길을 넘김.
+//     이메일: true → 이름 아래 이메일 칸(한공구처럼 이름 · 이메일 함께 저장) · 휴대폰 답은 { agent_phone, phone } 또는 { employee_phone, recovery_phone } 둘 다 읽음.
 (function (전체) {
   'use strict';
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -95,7 +96,8 @@
   <div class="mb-hd"><b>내 정보</b><button type="button" class="mb-b g" data-k="닫기">${설정.돌아갈곳 ? '돌아가기' : '닫기'}</button></div>
   <table class="mb-tb"><tbody>${표줄(나).map((r) => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
   <label class="mb-f"><span>이름</span><input type="text" maxlength="30" data-k="이름칸" value="${esc(n.이름 || '')}" autocomplete="name"></label>
-  <div class="mb-r"><button type="button" class="mb-b" data-k="이름저장">이름 저장</button></div><div class="mb-msg" data-k="이름말"></div>
+  ${설정.이메일 ? `<label class="mb-f"><span>이메일</span><input type="email" maxlength="100" data-k="메일칸" value="${esc(n.원본 && n.원본.email || '')}" autocomplete="email" placeholder="example@email.com"></label>` : ''}
+  <div class="mb-r"><button type="button" class="mb-b" data-k="이름저장">${설정.이메일 ? '정보 저장' : '이름 저장'}</button></div><div class="mb-msg" data-k="이름말"></div>
   <div class="mb-sec">비밀번호 바꾸기</div>
   <form data-k="비번폼" autocomplete="on">
     <input type="text" name="username" autocomplete="username" value="${esc(n.아이디 || n.사번 || '')}" hidden>
@@ -121,7 +123,8 @@
     $('이름저장').onclick = async () => {
       const name = $('이름칸').value.trim();
       if (!name) return 말('이름말', '이름을 넣어 주세요');
-      try { const 답 = await 부르기(설정, '이름', { method: 'PUT', body: JSON.stringify(몸.이름 ? 몸.이름(name) : { name }) }); if (설정.이름뒤) 설정.이름뒤(답, name); n.원본.name = name; n.원본.이름 = name; 말('이름말', '저장했어요', true); if (설정._다시) 설정._다시(n.원본); }
+      try { const email = $('메일칸') ? $('메일칸').value.trim() : undefined;
+      const 답 = await 부르기(설정, '이름', { method: 'PUT', body: JSON.stringify(몸.이름 ? 몸.이름(name, email) : (email === undefined ? { name } : { name, email })) }); if (설정.이름뒤) 설정.이름뒤(답, name, email); n.원본.name = name; n.원본.이름 = name; if (email !== undefined) n.원본.email = email; 말('이름말', '저장했어요', true); if (설정._다시) 설정._다시(n.원본); }
       catch (e) { 말('이름말', e.message); }
     };
     $('비번폼').onsubmit = async (e) => {
@@ -135,11 +138,11 @@
       catch (er) { 말('비번말', er.message); }
     };
     async function 폰그리기() {
-      try { const p = await 부르기(설정, '휴대폰'); $('폰지금').innerHTML = p.agent_phone ? `인사 자료 휴대폰 <b>${esc(p.agent_phone)}</b> (먼저 씀)${p.phone ? ' · 등록 <b>' + esc(p.phone) + '</b>' : ''}` : p.phone ? `등록 <b>${esc(p.phone)}</b>` : '등록된 번호가 없어요 — 등록해 두세요'; }
+      try { const p0 = await 부르기(설정, '휴대폰'), p = { agent_phone: p0.agent_phone || p0.employee_phone, phone: p0.phone || p0.recovery_phone }; $('폰지금').innerHTML = p.agent_phone ? `인사 자료 휴대폰 <b>${esc(p.agent_phone)}</b> (먼저 씀)${p.phone ? ' · 등록 <b>' + esc(p.phone) + '</b>' : ''}` : p.phone ? `등록 <b>${esc(p.phone)}</b>` : '등록된 번호가 없어요 — 등록해 두세요'; }
       catch (e) { $('폰지금').textContent = ''; }
     }
     if ($('폰저장')) $('폰저장').onclick = async () => {
-      try { const r = await 부르기(설정, '휴대폰', { method: 'PUT', body: JSON.stringify({ phone: $('폰').value, password: $('폰비번').value }) }); $('폰').value = $('폰비번').value = ''; 말('폰말', r.phone ? '등록했어요' : '지웠어요', true); 폰그리기(); }
+      try { const r = await 부르기(설정, '휴대폰', { method: 'PUT', body: JSON.stringify({ phone: $('폰').value, password: $('폰비번').value }) }); $('폰').value = $('폰비번').value = ''; 말('폰말', (r.phone || r.recovery_phone) ? '등록했어요' : '지웠어요', true); 폰그리기(); }
       catch (e) { 말('폰말', e.message); }
     };
     async function 기기그리기() {
@@ -151,7 +154,7 @@
           `<div class="mb-r"><span class="mb-hint" style="flex:1">비밀번호를 바꾸면 다른 기기는 다시 로그인해야 해요.</span>${목록.length ? '<button type="button" class="mb-b r" data-k="모두끊기">모두 끊기</button>' : ''}</div>`;
         칸.querySelectorAll('[data-끊기]').forEach((b) => { b.onclick = async () => { if (!confirm('이 기기의 자동 로그인을 끊을까요?')) return; try { await 부르기(설정, '기기', { method: 'DELETE' }, '/' + encodeURIComponent(b.dataset.끊기)); 기기그리기(); } catch (e) { alert(e.message); } }; });
         const 모두 = 칸.querySelector('[data-k="모두끊기"]');
-        if (모두) 모두.onclick = async () => { if (!confirm('자동 로그인한 기기를 모두 끊을까요?\n\n이 기기도 끊겨서 다음에 다시 로그인해야 해요.')) return; try { await 부르기(설정, '기기', { method: 'DELETE' }); 기기그리기(); } catch (e) { alert(e.message); } };
+        if (모두) 모두.onclick = async () => { if (!confirm('자동 로그인한 기기를 모두 끊을까요?\n\n이 기기도 끊겨서 다음에 다시 로그인해야 해요.')) return; try { const m = 설정.길 && 설정.길.모두끊기; if (m) await 부르기({ ...설정, 길: { ...설정.길, 기기: m.주소 } }, '기기', { method: m.방법 || 'POST' }); else await 부르기(설정, '기기', { method: 'DELETE' }); 기기그리기(); } catch (e) { alert(e.message); } };
       } catch (e) { 칸.innerHTML = `<div class="mb-hint">${esc(e.message)}</div>`; }
     }
     document.body.appendChild(bg);
