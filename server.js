@@ -33,7 +33,7 @@ app.get('/api/health', (req, res) => {
 app.get('/', (req, res) => res.type('text').send('클로 로그인 서버입니다. 로그인 화면은 클로 입구에서 엽니다.'));
 // 📦 창고 부품 복사본을 웹에서도 (2026-12-14 사장님 '메인 창 맨 위 줄' 지시) — 35 비밀번호 규칙 · 36 내 정보 줄
 //   원본은 공통부품창고 (고칠 때 창고 원본 → 여기 복사본도 똑같이 · npm test 가 같은지 확인)
-const 부품파일 = { '35/pw-rule.js': require('node:path').join(__dirname, 'src', 'auth', 'pw-rule.js'), '36/my-bar.js': require('node:path').join(__dirname, 'parts', '36', 'my-bar.js') };
+const 부품파일 = { '35/pw-rule.js': require('node:path').join(__dirname, 'src', 'auth', 'pw-rule.js'), '36/my-bar.js': require('node:path').join(__dirname, 'src', 'parts', '36-my-bar.js') };
 app.get('/parts/:n/:f', (req, res) => { const f = 부품파일[req.params.n + '/' + req.params.f]; if (!f) return res.status(404).json({ error: '없는 부품' }); res.set('Cache-Control', 'no-cache'); res.type('application/javascript').sendFile(f); });
 
 auth.attach(app, db);

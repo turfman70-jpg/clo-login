@@ -304,7 +304,7 @@ test('창고 부품 복사본: /parts/35/pw-rule.js · /parts/36/my-bar.js 를 �
   assert.strictEqual((await fetch(URL0 + '/parts/1/x.js')).status, 404);
   const 창고 = path.join(ROOT, '..', '공통부품창고', '부품');
   if (fs.existsSync(창고)) {
-    assert.strictEqual(fs.readFileSync(path.join(ROOT, 'parts', '36', 'my-bar.js'), 'utf8'), fs.readFileSync(path.join(창고, '36_내정보줄', 'web', 'my-bar.js'), 'utf8'), '36 창고 원본과 다름 — 두 곳 같이');
+    assert.strictEqual(fs.readFileSync(path.join(ROOT, 'src', 'parts', '36-my-bar.js'), 'utf8'), fs.readFileSync(path.join(창고, '36_내정보줄', 'web', 'my-bar.js'), 'utf8'), '36 창고 원본과 다름 — 두 곳 같이');
     assert.strictEqual(fs.readFileSync(path.join(ROOT, 'src', 'auth', 'pw-rule.js'), 'utf8'), fs.readFileSync(path.join(창고, '35_비밀번호규칙', 'web', 'pw-rule.js'), 'utf8'), '35 창고 원본과 다름 — 두 곳 같이');
   }
 });
