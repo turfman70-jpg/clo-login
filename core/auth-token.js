@@ -16,7 +16,7 @@
 // 쓰는 법
 //   const AT = require('../../core/auth-token');
 //   AT.issue(db, { userId, sessionHash, aud, ttlSec })  // → { token, expires_in, aud }
-//   AT.verify(db, token, { aud })                        // → { user_id, login_id, name, role, agent_id, emp_no, position, planner_code, agency_id, mysolve:{allowed,window,scope}, aud, exp } | null
+//   AT.verify(db, token, { aud })                        // → { user_id, login_id, name, role, agent_id, emp_no, position, planner_code, agency_id, mysolve:{allowed,window,scope,agency_name}, org, 소속, aud, exp } | null
 //   AT.AUDIENCES                                         // 받을 수 있는 프로그램 이름
 'use strict';
 
@@ -72,11 +72,13 @@ function verify(db, token, { aud } = {}) {
     FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.id = ?`).get(p.uid);
   if (!u || u.agent_status === '해촉' || u.agent_status === '퇴사') return null;
   let mysolve = null, agencyId = null;
-  try { const m = require('./mysolve-access').forUser(db, u.id); mysolve = { allowed: m.allowed, window: m.window, scope: m.scope }; } catch { /* 조직 표 없음 */ }
+  try { const m = require('./mysolve-access').forUser(db, u.id); mysolve = { allowed: m.allowed, window: m.window, scope: m.scope, agency_name: m.agency_name || null }; } catch { /* 조직 표 없음 */ }
   try { agencyId = require('./login-methods').agencyOf(db, u.id); } catch { /* */ }
   return { user_id: u.id, login_id: u.login_id, name: u.name, role: u.role, agent_id: u.agent_id ?? null, emp_no: u.emp_no || null,
     position: u.position || null, planner_code: u.planner_code || null, agency_id: agencyId, mysolve,
     org: { 사업장: u.org_site || null, 직급: u.org_grade || null, 직책: u.org_duty || null, 부서: u.org_dept || null },   // 직원 등록(창고 31) · 화면 권한(33) 판단용 4칸만
+    // 소속 = 창고 36 내 정보 줄과 같은 순서: 사업장 → 대리점 이름 → 부서 → 비움 (마이설계총괄 2026-12-14 · 웹은 이 답만 받음)
+    소속: u.org_site || (mysolve && mysolve.agency_name) || u.org_dept || null,
     aud: p.aud, exp: p.exp };
 }
 

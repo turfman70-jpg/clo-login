@@ -114,7 +114,11 @@ test('직원 등록: 처음 비밀번호 = 아이디 · 바꾸기 전엔 다른 
   assert.strictEqual((await s2.f('/api/auth/rules', { method: 'PUT', body: '{}' })).status, 403);
   권한표.staff9a = { 화면: [], 들어가기: true };
   await new Promise((ok) => setTimeout(ok, 5100));
-  assert.strictEqual((await 토큰()).status, 200);
+  const 받은 = await 토큰(); assert.strictEqual(받은.status, 200);
+  // 토큰 확인 답에 소속(창고 36 순서: 사업장 → 대리점 → 부서) — 웹 마이설계 맨 위 줄 (마이설계총괄 2026-12-14)
+  const 확인 = await (await fetch(URL0 + '/api/auth/token/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: (await 받은.json()).token, aud: 'mysolve' }) })).json();
+  assert.strictEqual(확인.소속, '본사', JSON.stringify(확인));
+  assert.ok('agency_name' in 확인.mysolve, JSON.stringify(확인.mysolve));
   // 사장님 계정은 강제하지 않음
   assert.strictEqual((await (await b.f('/api/auth/me')).json()).must_change_pw, false);
   // 초기화 → 다시 아이디 · 다시 바꿔야 함
