@@ -42,6 +42,7 @@
   function 클로앞(지금 = (typeof location !== 'undefined' ? location : null)) {
     if (내주소) { try { const u = new URL(내주소); if (/\/api\/auth\/parts\//.test(u.pathname)) return u.origin; } catch (e) { /* */ } }
     const h = 지금 ? 지금.hostname : '';
+    if (지금 && /^http:\/\/(localhost|127\.0\.0\.1):(4800|4900)$/.test(지금.origin)) return 지금.origin;   // 이 PC 클로 프로(4800)도 /api/auth 를 넘겨주니 그 자리에서 (clopro-rules 2026-12-14)
     return /(^|\.)hangonggoo\.com$/.test(h) ? 'https://clo.hangonggoo.com' : 'http://localhost:4900';
   }
   function 같은곳(지금 = (typeof location !== 'undefined' ? location : null)) { return !!지금 && 클로앞(지금) === 지금.origin; }
