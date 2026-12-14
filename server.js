@@ -45,6 +45,17 @@ app.get('/api/auth/parts/:n/:f', (req, res) => {
   res.set('Cache-Control', 'no-cache'); res.set('Access-Control-Allow-Origin', '*'); res.set('Cross-Origin-Resource-Policy', 'cross-origin');
   res.type(f[1]).sendFile(require('node:path').join(부품곳, f[0]));
 });
+// 📦 창고 04 보험사 · 상품 목록을 웹에서도 (스텝 · 마이설계 웹이 CLAW_PARTS_URL = https://clo.hangonggoo.com/api/auth/warehouse 로 읽음 · 2026-12-14)
+//   원본은 이 PC 창고(4700) — 창고가 새로 받으면 도구/부품가져오기.js 로 코드 · 자료를 복사해 올림. 웹에서는 읽기만(받기 · 다시 받기 없음)
+{
+  const express = require('express'), 창고 = express();
+  창고.use((req, res, next) => { if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') return res.status(403).json({ error: '웹에서는 읽기만 돼요 (받기는 이 PC 창고에서)' }); next(); });
+  const 예전 = process.env.CLAW_PRODUCTS_AUTO; process.env.CLAW_PRODUCTS_AUTO = '0';
+  try { require('./src/parts/04/server.js').mount(창고, { express, 자료폴더: require('node:path').join(__dirname, 'src', 'parts', '04-data'), 공개CORS(res) { res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); } }); }
+  catch (e) { console.error('[클로 로그인] 창고 04 못 붙임:', e.message); }
+  if (예전 === undefined) delete process.env.CLAW_PRODUCTS_AUTO; else process.env.CLAW_PRODUCTS_AUTO = 예전;
+  app.use('/api/auth/warehouse', 창고);
+}
 // 🙋 다른 주소(ms-adm · st-adm …)에서 이름표를 누르면 오는 '내 정보' 화면 — 클로 쿠키가 있는 이 주소에서 고치고 [돌아가기] (창고 36)
 // 🔑 화면 권한 한곳 — 사장님 지정 화면 (프로그램 고르기 → 메뉴 × 직원 · 창고 33 · 사장님 2026-12-14)
 app.get('/api/auth/screens-page', (req, res) => { res.set('Cache-Control', 'no-store'); res.type('html').sendFile(require('node:path').join(부품곳, '33-screen-center.html')); });

@@ -334,3 +334,11 @@ test('창고 부품을 한 곳에서: /api/auth/parts/32 · 35 · 36 · 내 정�
   if (fs.existsSync(창고)) for (const [a, b] of require('../도구/부품가져오기.js'))
     assert.ok(Buffer.compare(fs.readFileSync(path.join(ROOT, 'src', b)), fs.readFileSync(path.join(창고, a))) === 0, a + ' 창고 원본과 다름 — node 도구/부품가져오기.js');
 });
+
+test('창고 04 보험사 · 상품 목록을 웹에서도 읽기만: /api/auth/warehouse/api/m/products · companies · 받기는 막음 (2026-12-14)', async () => {
+  const c = await fetch(URL0 + '/api/auth/warehouse/api/m/products/companies'); assert.strictEqual(c.status, 200);
+  const 목록 = await c.json(); assert.ok(Array.isArray(목록) && 목록.length > 0); assert.ok('설계사로그인' in 목록[0]);
+  const p = await (await fetch(URL0 + '/api/auth/warehouse/api/m/products?개수=1')).json(); assert.ok(p.전체 > 0);
+  assert.strictEqual((await fetch(URL0 + '/api/auth/warehouse/api/m/premiums/prices')).status, 200);
+  assert.strictEqual((await fetch(URL0 + '/api/auth/warehouse/api/m/products/refresh', { method: 'POST' })).status, 403);
+});

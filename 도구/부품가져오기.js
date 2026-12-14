@@ -18,11 +18,20 @@ const 목록 = [
   ['33_화면권한/lib/center-client.js', 'parts/33-center-client.js'],
   ['33_화면권한/web/screen-center.js', 'parts/33-screen-center.js'],
   ['33_화면권한/web/screen-center.html', 'parts/33-screen-center.html'],
+  // 04 보험사 · 상품 목록 (읽기만 · 웹 스텝 · 마이설계가 불러 씀 · 2026-12-14) — 코드 + 이 PC 창고가 받은 자료
+  ['04_보험사상품목록/server.js', 'parts/04/server.js'],
+  ['04_보험사상품목록/상품표.js', 'parts/04/상품표.js'],
+  ['04_보험사상품목록/보험료.js', 'parts/04/보험료.js'],
+  ['04_보험사상품목록/읽기부품.js', 'parts/04/읽기부품.js'],
+  ['04_보험사상품목록/보험사정보.json', 'parts/04/보험사정보.json'],
+  ['../자료/04_보험사상품목록/상품표.json', 'parts/04-data/상품표.json'],
+  ['../자료/04_보험사상품목록/보험료표.json', 'parts/04-data/보험료표.json'],
 ];
 module.exports = 목록;
 if (require.main === module) {
   for (const [a, b] of 목록) {
     const 새 = fs.readFileSync(path.join(창고, a)), 곳 = path.join(여기, b);
+    fs.mkdirSync(path.dirname(곳), { recursive: true });
     const 같음 = fs.existsSync(곳) && Buffer.compare(fs.readFileSync(곳), 새) === 0;
     if (!같음) { fs.mkdirSync(path.dirname(곳), { recursive: true }); fs.writeFileSync(곳, 새); }
     console.log((같음 ? '같음 ' : '복사 ') + a + ' → src/' + b);
