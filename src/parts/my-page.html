@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 정보</title>
+<style>body{margin:0;font-family:system-ui,'Malgun Gothic',sans-serif;background:#f6f2ec;color:#222}.no{max-width:420px;margin:60px auto;padding:20px;text-align:center;font-size:15px;line-height:1.7}</style>
+</head><body>
+<!-- 🙋 창고 36 내 정보 줄 — 다른 주소의 프로그램에서 이름표를 누르면 오는 화면 (2026-12-14 사장님). 고친 뒤 [돌아가기] = 원래 화면 -->
+<div class="no" id="말" hidden></div>
+<script src="parts/35/pw-rule.js"></script>
+<script src="parts/36/my-bar.js"></script>
+<script>
+(async () => {
+  // 돌아갈 곳은 우리 주소만 (*.hangonggoo.com · 이 PC) — 다른 곳으로 보내는 길로 쓰이지 않게
+  const 원 = new URLSearchParams(location.search).get('back') || '';
+  let 뒤 = '';
+  try { const u = new URL(원); if ((u.protocol === 'https:' && /(^|\.)hangonggoo\.com$/.test(u.hostname)) || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) 뒤 = u.href; } catch (e) { /* 없음 */ }
+  const 나 = await 내정보줄.읽기({});
+  if (!나) {
+    const 말 = document.getElementById('말'); 말.hidden = false;
+    const 입구 = /hangonggoo\.com$/.test(location.hostname) ? 'https://clo.hangonggoo.com/' : 'http://localhost:4800/';
+    말.innerHTML = '로그인이 필요해요.<br><a href="' + 입구 + '">클로 프로에서 로그인</a>' + (뒤 ? ' · <a href="' + 뒤.replace(/"/g, '&quot;') + '">돌아가기</a>' : '');
+    return;
+  }
+  내정보줄.창(나.원본, { 돌아갈곳: 뒤 || (/hangonggoo\.com$/.test(location.hostname) ? 'https://clo.hangonggoo.com/' : 'http://localhost:4800/') });
+})();
+</script>
+</body></html>

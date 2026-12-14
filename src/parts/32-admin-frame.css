@@ -1,0 +1,54 @@
+/* 32 클로 관리자 틀 — 기능 없는 틀만 (사장님 지시 2026-12-11 "한공구 · 마이설계 · 스텝 관리자 화면이 비슷하니 기능 없는 틀을 빼서 모듈로")
+ * 한공구 관리자(han/admin_dashboard.html) · 스텝 관리자(스텝시스템/public) · 마이설계 관리자(admin.html)에서 공통인 모양:
+ *   왼쪽 어두운 메뉴바(브랜드 상자 · 묶음 이름 · 메뉴 · 아래쪽) · 위쪽 줄(화면 이름 · 오른쪽 칸) · 오른쪽 내용 칸 · 카드 · '> 자세히' 팝업
+ *   휴대폰(768px 이하): 위쪽 고정 줄 [☰ 메뉴 | 화면 이름] · 메뉴는 왼쪽 서랍
+ * 색 · 폭은 아래 변수로 프로그램마다 바꿈 (예: :root{--af-acc:#8E1F23})
+ */
+:root{
+  --af-side-w:220px; --af-side-bg:#1d2433; --af-side-ink:#fff; --af-side-dim:#dfe3ee; --af-acc:#3b5bdb;
+  --af-bg:#f6f7fb; --af-card:#fff; --af-line:#e3e6ee; --af-ink:#1d2433; --af-muted:#6b7385;
+}
+.af-app{display:flex;min-height:100vh;background:var(--af-bg);color:var(--af-ink)}
+.af-side{width:var(--af-side-w);flex:none;background:var(--af-side-bg);color:var(--af-side-ink);padding:20px 12px;position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;align-self:flex-start}
+.af-brand{border:1.5px solid var(--af-acc);border-left-width:5px;border-radius:8px;padding:11px 12px;margin:0 0 18px;background:rgba(255,255,255,.04)}
+.af-brand .af-t{font-size:17px;font-weight:800}
+.af-brand .af-s{display:none}
+.af-logo{display:flex;align-items:center;justify-content:flex-start;min-height:28px}
+.af-logo-img{max-width:100%;max-height:46px;display:block}
+.af-logo svg{max-width:100%;max-height:46px}
+.af-bar-me{margin-left:auto;font-size:12.5px;min-width:0;overflow:hidden}
+.af-bar-me .mb-so,.af-bar-me .mb-ed{display:none}
+.af-grp{font-size:12px;color:var(--af-side-dim);opacity:.8;padding:12px 10px 4px}
+.af-btn{display:flex;align-items:center;gap:7px;width:100%;text-align:left;background:none;border:0;color:var(--af-side-ink);padding:9px 10px;border-radius:8px;margin:0 0 2px;font:inherit;font-size:14.5px;cursor:pointer;justify-content:flex-start;min-height:0}
+.af-btn:hover:not(.on){background:rgba(255,255,255,.08)}
+.af-btn.on{background:var(--af-acc);color:#fff;font-weight:700}
+.af-foot{border-top:1px solid rgba(255,255,255,.14);margin-top:12px;padding:10px 0 0 10px;font-size:13px;color:var(--af-side-dim)}
+.af-foot a{color:var(--af-side-ink)}
+.af-main{flex:1;min-width:0;padding:0 24px 48px}
+.af-top{display:flex;align-items:center;gap:10px;padding:18px 0 14px}
+.af-top h1{font-size:22px;line-height:1.2;margin:0;flex:1;min-width:0}
+.af-top .af-right{margin-left:auto;font-size:13px;color:var(--af-muted)}
+.af-in{max-width:var(--af-in-w,760px)}
+.af-card{background:var(--af-card);border:1px solid var(--af-line);border-radius:12px;padding:11px 13px}
+.af-card b{display:block;font-size:15px}
+.af-card .af-one{font-size:13px;color:var(--af-muted);margin-top:3px}
+.af-more{background:none;border:0;color:var(--af-acc);padding:0 2px;font-size:13px;cursor:pointer}
+.af-pop-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:14px;z-index:300}
+.af-pop{background:#fff;color:var(--af-ink);border-radius:14px;max-width:480px;width:100%;max-height:86vh;overflow:auto;padding:16px;font-size:14px;line-height:1.6}
+.af-pop h2{font-size:16px;margin:0 0 8px}
+.af-pop .af-pop-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.af-pop .af-pop-foot button{border:1px solid var(--af-line);background:#fff;border-radius:10px;padding:9px 14px;font:inherit;font-size:14px;cursor:pointer}
+.af-pop .af-pop-foot button.af-pri{background:var(--af-acc);border-color:var(--af-acc);color:#fff;font-weight:600}
+.af-bar,.af-dim{display:none}
+@media (max-width:768px){
+  .af-app{display:block}
+  .af-bar{display:flex;align-items:center;gap:8px;position:fixed;top:0;left:0;right:0;height:52px;padding:0 10px;padding-top:env(safe-area-inset-top);box-sizing:content-box;background:var(--af-side-bg);color:var(--af-side-ink);z-index:60}
+  .af-bar .af-menu{flex:none;min-width:48px;height:40px;border:1.5px solid rgba(255,255,255,.35);background:none;color:var(--af-side-ink);border-radius:8px;font-size:15px;font-weight:700;padding:0 10px}
+  .af-bar .af-now{flex:1;min-width:0;font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .af-side{position:fixed;top:0;bottom:0;left:0;height:auto;align-self:auto;width:min(300px,86vw);z-index:210;transform:translateX(-105%);transition:transform .2s ease-out;padding:14px 10px 30px;padding-top:calc(14px + env(safe-area-inset-top))}
+  .af-open .af-side{transform:none;box-shadow:4px 0 24px rgba(0,0,0,.35)}
+  .af-open .af-dim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200}
+  .af-btn{padding:12px;font-size:16px;min-height:46px}
+  .af-main{padding:12px 12px 40px;padding-top:calc(64px + env(safe-area-inset-top))}
+  .af-top{display:none}
+}

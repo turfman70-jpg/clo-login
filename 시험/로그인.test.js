@@ -298,13 +298,15 @@ test('화면에서 바꾼 비밀번호는 서버가 다시 켜져도 유지 — 
   assert.match(h.비밀번호['10001'], /유지/);
 });
 
-test('창고 부품 복사본: /parts/35/pw-rule.js · /parts/36/my-bar.js 를 내줌 · 창고 원본과 같음 (2026-12-14)', async () => {
-  for (const u of ['/parts/35/pw-rule.js', '/parts/36/my-bar.js']) { const r = await fetch(URL0 + u); assert.strictEqual(r.status, 200, u); assert.match(r.headers.get('content-type'), /javascript/); }
-  assert.strictEqual((await fetch(URL0 + '/parts/36/../../server.js')).status, 404);
-  assert.strictEqual((await fetch(URL0 + '/parts/1/x.js')).status, 404);
-  const 창고 = path.join(ROOT, '..', '공통부품창고', '부품');
-  if (fs.existsSync(창고)) {
-    assert.strictEqual(fs.readFileSync(path.join(ROOT, 'src', 'parts', '36-my-bar.js'), 'utf8'), fs.readFileSync(path.join(창고, '36_내정보줄', 'web', 'my-bar.js'), 'utf8'), '36 창고 원본과 다름 — 두 곳 같이');
-    assert.strictEqual(fs.readFileSync(path.join(ROOT, 'src', 'auth', 'pw-rule.js'), 'utf8'), fs.readFileSync(path.join(창고, '35_비밀번호규칙', 'web', 'pw-rule.js'), 'utf8'), '35 창고 원본과 다름 — 두 곳 같이');
+test('창고 부품을 한 곳에서: /api/auth/parts/32 · 35 · 36 · 내 정보 화면 /api/auth/my-page · 창고 원본과 같음 (사장님 2026-12-14)', async () => {
+  for (const u of ['/api/auth/parts/32/admin-frame.js', '/api/auth/parts/32/admin-frame.css', '/api/auth/parts/35/pw-rule.js', '/api/auth/parts/36/my-bar.js']) {
+    const r = await fetch(URL0 + u); assert.strictEqual(r.status, 200, u); assert.match(r.headers.get('content-type'), /javascript|css/);
   }
+  assert.strictEqual((await fetch(URL0 + '/api/auth/parts/36/..%2F..%2Fserver.js')).status, 404);
+  assert.strictEqual((await fetch(URL0 + '/api/auth/parts/1/x.js')).status, 404);
+  const pg = await fetch(URL0 + '/api/auth/my-page?back=' + encodeURIComponent('https://ms-adm.hangonggoo.com/'));
+  assert.strictEqual(pg.status, 200); assert.match(await pg.text(), /parts\/36\/my-bar\.js/);
+  const 창고 = path.join(ROOT, '..', '공통부품창고', '부품');
+  if (fs.existsSync(창고)) for (const [a, b] of require('../도구/부품가져오기.js'))
+    assert.ok(Buffer.compare(fs.readFileSync(path.join(ROOT, 'src', b)), fs.readFileSync(path.join(창고, a))) === 0, a + ' 창고 원본과 다름 — node 도구/부품가져오기.js');
 });

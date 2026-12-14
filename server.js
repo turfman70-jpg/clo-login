@@ -31,10 +31,21 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, 이름: '클로 로그인', 계정: n, 비밀번호: 환경상태 });
 });
 app.get('/', (req, res) => res.type('text').send('클로 로그인 서버입니다. 로그인 화면은 클로 입구에서 엽니다.'));
-// 📦 창고 부품 복사본을 웹에서도 (2026-12-14 사장님 '메인 창 맨 위 줄' 지시) — 35 비밀번호 규칙 · 36 내 정보 줄
-//   원본은 공통부품창고 (고칠 때 창고 원본 → 여기 복사본도 똑같이 · npm test 가 같은지 확인)
-const 부품파일 = { '35/pw-rule.js': require('node:path').join(__dirname, 'src', 'auth', 'pw-rule.js'), '36/my-bar.js': require('node:path').join(__dirname, 'src', 'parts', '36-my-bar.js') };
-app.get('/parts/:n/:f', (req, res) => { const f = 부품파일[req.params.n + '/' + req.params.f]; if (!f) return res.status(404).json({ error: '없는 부품' }); res.set('Cache-Control', 'no-cache'); res.type('application/javascript').sendFile(f); });
+// 📦 창고 부품을 모든 프로그램이 한 곳에서 불러 씀 (사장님 2026-12-14 "부속화시켜서 나머지들이 그걸 갖다 쓰게") — 32 관리자 틀 · 35 비밀번호 규칙 · 36 내 정보 줄
+//   웹: https://clo.hangonggoo.com/api/auth/parts/<번호>/<파일> (클로 프로가 /api/auth/… 를 넘겨줌) · 이 PC: http://localhost:4900/api/auth/parts/…
+//   원본은 공통부품창고 — 창고를 고치면 도구/부품가져오기.js 로 여기 복사(npm test 가 같은지 확인) → 올리면 모든 프로그램에 같이 반영
+const 부품곳 = require('node:path').join(__dirname, 'src', 'parts');
+const 부품파일 = {
+  '32/admin-frame.js': ['32-admin-frame.js', 'application/javascript'], '32/admin-frame.css': ['32-admin-frame.css', 'text/css'],
+  '35/pw-rule.js': ['../auth/pw-rule.js', 'application/javascript'], '36/my-bar.js': ['36-my-bar.js', 'application/javascript'],
+};
+app.get('/api/auth/parts/:n/:f', (req, res) => {
+  const f = 부품파일[req.params.n + '/' + req.params.f]; if (!f) return res.status(404).json({ error: '없는 부품' });
+  res.set('Cache-Control', 'no-cache'); res.set('Access-Control-Allow-Origin', '*'); res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.type(f[1]).sendFile(require('node:path').join(부품곳, f[0]));
+});
+// 🙋 다른 주소(ms-adm · st-adm …)에서 이름표를 누르면 오는 '내 정보' 화면 — 클로 쿠키가 있는 이 주소에서 고치고 [돌아가기] (창고 36)
+app.get('/api/auth/my-page', (req, res) => { res.set('Cache-Control', 'no-store'); res.type('html').sendFile(require('node:path').join(부품곳, 'my-page.html')); });
 
 auth.attach(app, db);
 
