@@ -431,6 +431,15 @@ function attach(app, db) {
     return db.prepare(`SELECT login_id, display_name, role, active, org_site, org_grade, org_duty, org_dept FROM auth_users WHERE COALESCE(org_site, org_grade, org_duty, org_dept) IS NOT NULL ORDER BY login_id`).all()
       .map((r) => ({ 아이디: r.login_id, 이름: r.display_name || null, 역할: r.role, 사용: !!r.active, 사업장: r.org_site, 직급: r.org_grade, 직책: r.org_duty, 부서: r.org_dept }));
   }));
+  // 🔑 화면 권한 한곳 (창고 33 center · 사장님 2026-12-14) — 모든 프로그램의 메뉴 × 직원을 여기 한 곳에서 (저장 자리는 사장님_정할거 [대기] · 옮기기 쉽게 src/screen-center 로 나눔)
+  //   프로그램 서버: 같은 PC 또는 X-Clo-Secret(aud = 프로그램) — 토큰 확인과 같은 길 · 새 비밀값 없음 · 직원 = auth_users 4칸(사업장 · 직급 · 직책 · 부서)
+  const 화면한곳 = require('../screen-center/center')(db, {
+    맨위: () => [LR.current().owner_id],
+    직원: (아이디) => { const u = db.prepare('SELECT active, org_site, org_grade, org_duty, org_dept FROM auth_users WHERE lower(login_id) = lower(?)').get(String(아이디 || '')); return u ? { 사업장: u.org_site, 직급: u.org_grade, 직책: u.org_duty, 부서: u.org_dept, 상태: u.active ? '재직' : '퇴사' } : null; },
+    직원목록: () => db.prepare('SELECT login_id, display_name FROM auth_users WHERE active = 1 AND role = ? ORDER BY login_id').all(ROLES.CLO).map((u) => ({ 아이디: u.login_id, 이름: u.display_name || u.login_id })),
+    지금: () => new Date().toISOString(),
+  });
+  require('../screen-center/center-routes')(r, { 한곳: 화면한곳, 나: (req) => (req.user ? req.user.login_id : null), 서버인가: (req, p) => isLocal(req) || !!서버비밀(req, String(p || '')) });
   r.post('/token/verify', awrap((req) => {
     if (!isLocal(req) && !서버비밀(req, String((req.body || {}).aud || ''))) throw err(404, '없는 주소입니다');
     const b = req.body || {};

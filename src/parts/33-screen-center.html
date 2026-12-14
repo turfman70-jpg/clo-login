@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>화면 권한</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px;color:#222}.card{border:1px solid #ddd;border-radius:10px;padding:14px}table{border-collapse:collapse}td,th{border-bottom:1px solid #eee;padding:6px 8px;white-space:nowrap;font-size:14px}select{padding:3px}</style>
+</head><body>
+<!-- 화면 권한 한곳 — 창고 부품 33 (원본: 공통부품창고/부품/33_화면권한/web/screen-center.html) · 클로 로그인 /api/auth/screens-page 로 열림 -->
+<div id="자리"></div>
+<script src="/api/auth/parts/33/screen-center.js"></script>
+<script>화면권한한곳화면(document.getElementById('자리'), { api: '/api/auth', 프로그램: new URLSearchParams(location.search).get('프로그램') || '' });</script>
+</body></html>

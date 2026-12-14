@@ -38,6 +38,7 @@ const 부품곳 = require('node:path').join(__dirname, 'src', 'parts');
 const 부품파일 = {
   '32/admin-frame.js': ['32-admin-frame.js', 'application/javascript'], '32/admin-frame.css': ['32-admin-frame.css', 'text/css'],
   '35/pw-rule.js': ['../auth/pw-rule.js', 'application/javascript'], '36/my-bar.js': ['36-my-bar.js', 'application/javascript'],
+  '33/screen-center.js': ['33-screen-center.js', 'application/javascript'], '33/center-client.js': ['33-center-client.js', 'application/javascript'],   // 33 화면 권한 한곳 (center-client.js 는 각 프로그램 서버가 받아 씀)
 };
 app.get('/api/auth/parts/:n/:f', (req, res) => {
   const f = 부품파일[req.params.n + '/' + req.params.f]; if (!f) return res.status(404).json({ error: '없는 부품' });
@@ -45,6 +46,8 @@ app.get('/api/auth/parts/:n/:f', (req, res) => {
   res.type(f[1]).sendFile(require('node:path').join(부품곳, f[0]));
 });
 // 🙋 다른 주소(ms-adm · st-adm …)에서 이름표를 누르면 오는 '내 정보' 화면 — 클로 쿠키가 있는 이 주소에서 고치고 [돌아가기] (창고 36)
+// 🔑 화면 권한 한곳 — 사장님 지정 화면 (프로그램 고르기 → 메뉴 × 직원 · 창고 33 · 사장님 2026-12-14)
+app.get('/api/auth/screens-page', (req, res) => { res.set('Cache-Control', 'no-store'); res.type('html').sendFile(require('node:path').join(부품곳, '33-screen-center.html')); });
 app.get('/api/auth/my-page', (req, res) => { res.set('Cache-Control', 'no-store'); res.type('html').sendFile(require('node:path').join(부품곳, 'my-page.html')); });
 
 auth.attach(app, db);

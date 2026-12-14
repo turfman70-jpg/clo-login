@@ -283,6 +283,26 @@ test('내 정보: 본인 이름 고치기 PUT /me — 로그인한 사람만 · 
   assert.strictEqual(me.name, '클로컴퍼니관리자'); assert.strictEqual(me.login_id, '10001');
 });
 
+test('화면 권한 한곳: 프로그램 메뉴 올리기 · 메뉴 × 직원 표 · 한 칸 · 볼 수 있는 메뉴 · 사장님 지정 화면 (창고 33 · 사장님 2026-12-14)', async () => {
+  const J = { 'Content-Type': 'application/json' };
+  assert.strictEqual((await fetch(URL0 + '/api/auth/screens/menus', { method: 'POST', headers: J, body: JSON.stringify({ 프로그램: 'mysolve', 이름: '마이설계', 메뉴: [{ key: 'm:addresses', label: '주소 관리', group: '설정' }] }) })).status, 200);
+  assert.strictEqual((await fetch(URL0 + '/api/auth/screens/menus', { method: 'POST', headers: { ...J, 'X-Forwarded-For': '1.2.3.4' }, body: JSON.stringify({ 프로그램: 'mysolve', 메뉴: [] }) })).status, 404, '밖에서는 비밀값 없이 못 올림');
+  const b = 브라우저();
+  assert.strictEqual((await b.로그인('10001', 처음비번, false)).status, 200);
+  assert.strictEqual((await b.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'scr33a', display_name: '화면 시험', role: '클로컴퍼니관리자', first_pw_is_id: true, org_site: '본사', org_grade: '사원' }) })).status, 200);
+  const 표 = await (await b.f('/api/auth/screens/table?프로그램=mysolve')).json();
+  assert.ok(표.대표 && 표.메뉴.length === 1 && 표.직원.some((u) => u.아이디 === 'scr33a' && u.직급 === '사원'), JSON.stringify(표));
+  const of = async () => (await (await fetch(URL0 + '/api/auth/screens/of?프로그램=mysolve&아이디=scr33a')).json()).화면;
+  assert.deepStrictEqual(await of(), []);
+  assert.strictEqual((await b.f('/api/auth/screens/grant', { method: 'PUT', body: JSON.stringify({ 프로그램: 'mysolve', 아이디: 'scr33a', 메뉴: 'm:addresses', 단계: 2 }) })).status, 200);
+  assert.deepStrictEqual(await of(), ['m:addresses']);
+  assert.deepStrictEqual((await (await b.f('/api/auth/screens/my?프로그램=mysolve')).json()).화면, ['m:addresses']);   // 대표는 모두
+  assert.deepStrictEqual((await (await b.f('/api/auth/screens/programs')).json()).프로그램.map((p) => p.프로그램), ['mysolve']);
+  assert.strictEqual((await fetch(URL0 + '/api/auth/screens/table?프로그램=mysolve')).status, 401);
+  const pg = await fetch(URL0 + '/api/auth/screens-page'); assert.strictEqual(pg.status, 200); assert.match(await pg.text(), /parts\/33\/screen-center\.js/);
+  for (const u of ['/api/auth/parts/33/screen-center.js', '/api/auth/parts/33/center-client.js']) assert.strictEqual((await fetch(URL0 + u)).status, 200, u);
+});
+
 test('화면에서 바꾼 비밀번호는 서버가 다시 켜져도 유지 — 환경값으로 덮어쓰지 않음 (사장님 2026-12-12 "가로 해")', async () => {
   const 새비번 = 'N' + crypto.randomBytes(8).toString('hex') + '7#';
   const b = 브라우저();
