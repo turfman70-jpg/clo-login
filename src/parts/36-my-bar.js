@@ -26,15 +26,16 @@
   function 고르기(x) {
     if (!x) return null;
     const u = x.user || x, o = u.org || u.조직 || {}, m = u.mysolve || {};
-    const 사번 = u.사번 || u.login_id || u.아이디 || u.phone || null;
+    const 아이디 = u.login_id || u.아이디 || u.phone || null;
+    const 사번 = u.사번 || u.emp_no || 아이디;   // 사번 칸이 따로 있으면(스텝 emp_no F000001 · E000001) 그것 먼저 (스텝 총괄 2026-12-14)
     const 이름 = u.이름 || u.name || u.display_name || null;
     const 소속 = u.소속 || o.사업장 || m.agency_name || o.부서 || null;
-    return 사번 || 이름 ? { 이름, 사번, 소속, 원본: u } : null;
+    return 사번 || 이름 ? { 이름, 사번, 아이디: 아이디 || 사번, 소속, 원본: u } : null;
   }
   function 이름표글(나) { const n = 고르기(나); if (!n) return ''; return [n.이름 || n.사번, n.사번].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · '); }
   function 표줄(나) {
     const n = 고르기(나) || {}, u = n.원본 || {}, o = u.org || u.조직 || {}, m = u.mysolve || {};
-    return [['사번(아이디)', n.사번], ['소속', n.소속], ['역할', u.role || u.역할], ['부서', o.부서], ['직급', o.직급 || m.position || u.직급], ['직책', o.직책], ['FC 번호', m.emp_no || u.FC번호]].filter((r, i, a) => r[1] && !(r[0] === '부서' && r[1] === n.소속));
+    return [['사번', n.사번], ['아이디', n.아이디 !== n.사번 ? n.아이디 : null], ['소속', n.소속], ['역할', u.role || u.역할], ['부서', o.부서], ['직급', o.직급 || m.position || u.직급], ['직책', o.직책], ['FC 번호', m.emp_no || u.FC번호]].filter((r, i, a) => r[1] && !(r[0] === '부서' && r[1] === n.소속));
   }
   // 클로 로그인 '내 정보' 화면 주소 — 웹은 클로 프로(clo.hangonggoo.com) · 이 PC 는 클로 로그인(4900)
   function 클로앞(지금 = (typeof location !== 'undefined' ? location : null)) {
@@ -97,7 +98,7 @@
   <div class="mb-r"><button type="button" class="mb-b" data-k="이름저장">이름 저장</button></div><div class="mb-msg" data-k="이름말"></div>
   <div class="mb-sec">비밀번호 바꾸기</div>
   <form data-k="비번폼" autocomplete="on">
-    <input type="text" name="username" autocomplete="username" value="${esc(n.사번 || '')}" hidden>
+    <input type="text" name="username" autocomplete="username" value="${esc(n.아이디 || n.사번 || '')}" hidden>
     <label class="mb-f"><span>지금 비밀번호</span><input type="password" data-k="지금" autocomplete="current-password"></label>
     <label class="mb-f"><span>새 비밀번호</span><input type="password" data-k="새" autocomplete="new-password"><div class="mb-hint">${esc(안내)}</div></label>
     <label class="mb-f"><span>새 비밀번호 확인</span><input type="password" data-k="다시" autocomplete="new-password"></label>
