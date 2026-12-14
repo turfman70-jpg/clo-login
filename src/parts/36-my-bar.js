@@ -50,24 +50,24 @@
 
   // ---- 모양 ----
   const 모양 = `
-.mb-bar{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.3;font-size:13.5px}
-.mb-me{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;font-weight:700;cursor:pointer;min-height:0}
-.mb-me:hover{text-decoration:underline;text-underline-offset:3px}
-.mb-ed{font-size:12px;opacity:.8;margin-left:3px}
-.mb-so{opacity:.8}
-.mb-out{border:1px solid currentColor;background:none;color:inherit;border-radius:6px;padding:3px 9px;font:inherit;font-size:12.5px;cursor:pointer;opacity:.85;min-height:0}
-.mb-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:9999;padding:10px}
-.mb-box{background:#fff;color:#222;border-radius:12px;width:560px;max-width:96vw;max-height:92vh;overflow:auto;padding:18px 20px;font-size:14px;box-shadow:0 10px 40px rgba(0,0,0,.25);box-sizing:border-box}
-.mb-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.mb-hd b{font-size:18px}
-.mb-sec{font-weight:700;font-size:14.5px;margin:16px 0 8px;padding-top:12px;border-top:1px solid #e5e0d8}.mb-sec small{font-weight:400;font-size:12.5px;color:#777;margin-left:6px}
-.mb-tb{width:100%;border-collapse:collapse}.mb-tb th{text-align:left;width:34%;font-weight:600;color:#555;padding:5px 4px}.mb-tb td{padding:5px 4px}
-.mb-f{display:block;margin:6px 0}.mb-f span{display:block;font-size:12.5px;color:#555;margin-bottom:3px}
-.mb-f input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #ccc;border-radius:6px;font-size:15px}
-.mb-hint{font-size:12px;color:#777;margin-top:2px}.mb-r{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
-.mb-b{border:0;border-radius:7px;padding:8px 14px;font-size:14px;cursor:pointer;background:#2f5d50;color:#fff}.mb-b.g{background:#e9e4db;color:#333}.mb-b.r{background:#b4472f}
-.mb-msg{font-size:13px;margin-top:6px;min-height:1em}.mb-msg.ok{color:#1f6b3a}.mb-msg.no{color:#b4472f}
-.mb-dv{width:100%;border-collapse:collapse;font-size:13px}.mb-dv th{background:#f4efe6;text-align:left;padding:5px 6px}.mb-dv td{padding:5px 6px;border-bottom:1px solid #eee}
-@media (max-width:480px){.mb-box{padding:14px}}`;
+.p36-bar{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.3;font-size:13.5px}
+.p36-me{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;font-weight:700;cursor:pointer;min-height:0}
+.p36-me:hover{text-decoration:underline;text-underline-offset:3px}
+.p36-ed{font-size:12px;opacity:.8;margin-left:3px}
+.p36-so{opacity:.8}
+.p36-out{border:1px solid currentColor;background:none;color:inherit;border-radius:6px;padding:3px 9px;font:inherit;font-size:12.5px;cursor:pointer;opacity:.85;min-height:0}
+.p36-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:9999;padding:10px}
+.p36-box{background:#fff;color:#222;border-radius:12px;width:560px;max-width:96vw;max-height:92vh;overflow:auto;padding:18px 20px;font-size:14px;box-shadow:0 10px 40px rgba(0,0,0,.25);box-sizing:border-box}
+.p36-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.p36-hd b{font-size:18px}
+.p36-sec{font-weight:700;font-size:14.5px;margin:16px 0 8px;padding-top:12px;border-top:1px solid #e5e0d8}.p36-sec small{font-weight:400;font-size:12.5px;color:#777;margin-left:6px}
+.p36-tb{width:100%;border-collapse:collapse}.p36-tb th{text-align:left;width:34%;font-weight:600;color:#555;padding:5px 4px}.p36-tb td{padding:5px 4px}
+.p36-f{display:block;margin:6px 0}.p36-f span{display:block;font-size:12.5px;color:#555;margin-bottom:3px}
+.p36-f input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #ccc;border-radius:6px;font-size:15px}
+.p36-hint{font-size:12px;color:#777;margin-top:2px}.p36-r{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
+.p36-b{border:0;border-radius:7px;padding:8px 14px;font-size:14px;cursor:pointer;background:#2f5d50;color:#fff}.p36-b.g{background:#e9e4db;color:#333}.p36-b.r{background:#b4472f}
+.p36-msg{font-size:13px;margin-top:6px;min-height:1em}.p36-msg.ok{color:#1f6b3a}.p36-msg.no{color:#b4472f}
+.p36-dv{width:100%;border-collapse:collapse;font-size:13px}.p36-dv th{background:#f4efe6;text-align:left;padding:5px 6px}.p36-dv td{padding:5px 6px;border-bottom:1px solid #eee}
+@media (max-width:480px){.p36-box{padding:14px}}`;
   function 모양넣기() {
     if (typeof document === 'undefined' || document.querySelector('style[data-mb]')) return;
     const s = document.createElement('style'); s.dataset.mb = '1'; s.textContent = 모양; document.head.appendChild(s);
@@ -92,30 +92,30 @@
     const n = 고르기(나) || {};
     const 규칙 = 전체.비밀번호규칙, 안내 = (규칙 && 규칙.안내) || '8자리 이상 · 숫자 · 문자 · 특수문자';
     const 몸 = 설정.몸 || {};
-    const bg = document.createElement('div'); bg.className = 'mb-bg';
-    bg.innerHTML = `<div class="mb-box" role="dialog" aria-label="내 정보">
-  <div class="mb-hd"><b>내 정보</b><button type="button" class="mb-b g" data-k="닫기">${설정.돌아갈곳 ? '돌아가기' : '닫기'}</button></div>
-  <table class="mb-tb"><tbody>${표줄(나).map((r) => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
-  <label class="mb-f"><span>이름</span><input type="text" maxlength="30" data-k="이름칸" value="${esc(n.이름 || '')}" autocomplete="name"></label>
-  ${설정.이메일 ? `<label class="mb-f"><span>이메일</span><input type="email" maxlength="100" data-k="메일칸" value="${esc(n.원본 && n.원본.email || '')}" autocomplete="email" placeholder="example@email.com"></label>` : ''}
-  <div class="mb-r"><button type="button" class="mb-b" data-k="이름저장">${설정.이메일 ? '정보 저장' : '이름 저장'}</button></div><div class="mb-msg" data-k="이름말"></div>
-  <div class="mb-sec">비밀번호 바꾸기</div>
+    const bg = document.createElement('div'); bg.className = 'p36-bg';
+    bg.innerHTML = `<div class="p36-box" role="dialog" aria-label="내 정보">
+  <div class="p36-hd"><b>내 정보</b><button type="button" class="p36-b g" data-k="닫기">${설정.돌아갈곳 ? '돌아가기' : '닫기'}</button></div>
+  <table class="p36-tb"><tbody>${표줄(나).map((r) => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
+  <label class="p36-f"><span>이름</span><input type="text" maxlength="30" data-k="이름칸" value="${esc(n.이름 || '')}" autocomplete="name"></label>
+  ${설정.이메일 ? `<label class="p36-f"><span>이메일</span><input type="email" maxlength="100" data-k="메일칸" value="${esc(n.원본 && n.원본.email || '')}" autocomplete="email" placeholder="example@email.com"></label>` : ''}
+  <div class="p36-r"><button type="button" class="p36-b" data-k="이름저장">${설정.이메일 ? '정보 저장' : '이름 저장'}</button></div><div class="p36-msg" data-k="이름말"></div>
+  <div class="p36-sec">비밀번호 바꾸기</div>
   <form data-k="비번폼" autocomplete="on">
     <input type="text" name="username" autocomplete="username" value="${esc(n.아이디 || n.사번 || '')}" hidden>
-    <label class="mb-f"><span>지금 비밀번호</span><input type="password" data-k="지금" autocomplete="current-password"></label>
-    <label class="mb-f"><span>새 비밀번호</span><input type="password" data-k="새" autocomplete="new-password"><div class="mb-hint">${esc(안내)}</div></label>
-    <label class="mb-f"><span>새 비밀번호 확인</span><input type="password" data-k="다시" autocomplete="new-password"></label>
-    <div class="mb-r"><button type="submit" class="mb-b">비밀번호 바꾸기</button></div><div class="mb-msg" data-k="비번말"></div>
+    <label class="p36-f"><span>지금 비밀번호</span><input type="password" data-k="지금" autocomplete="current-password"></label>
+    <label class="p36-f"><span>새 비밀번호</span><input type="password" data-k="새" autocomplete="new-password"><div class="p36-hint">${esc(안내)}</div></label>
+    <label class="p36-f"><span>새 비밀번호 확인</span><input type="password" data-k="다시" autocomplete="new-password"></label>
+    <div class="p36-r"><button type="submit" class="p36-b">비밀번호 바꾸기</button></div><div class="p36-msg" data-k="비번말"></div>
   </form>
-  ${설정.휴대폰 === false ? '' : `<div class="mb-sec">비밀번호 찾기용 휴대폰<small>잊었을 때 이 번호로 본인인증</small></div>
-  <div data-k="폰지금" class="mb-hint"></div>
-  <label class="mb-f"><span>휴대폰 번호</span><input type="tel" inputmode="tel" data-k="폰" placeholder="010-1234-5678"></label>
-  <label class="mb-f"><span>지금 비밀번호 (확인용)</span><input type="password" data-k="폰비번" autocomplete="current-password"></label>
-  <div class="mb-r"><button type="button" class="mb-b g" data-k="폰저장">휴대폰 등록</button></div><div class="mb-msg" data-k="폰말"></div>`}
-  ${설정.기기 === false ? '' : '<div class="mb-sec">자동 로그인한 기기</div><div data-k="기기"></div>'}
+  ${설정.휴대폰 === false ? '' : `<div class="p36-sec">비밀번호 찾기용 휴대폰<small>잊었을 때 이 번호로 본인인증</small></div>
+  <div data-k="폰지금" class="p36-hint"></div>
+  <label class="p36-f"><span>휴대폰 번호</span><input type="tel" inputmode="tel" data-k="폰" placeholder="010-1234-5678"></label>
+  <label class="p36-f"><span>지금 비밀번호 (확인용)</span><input type="password" data-k="폰비번" autocomplete="current-password"></label>
+  <div class="p36-r"><button type="button" class="p36-b g" data-k="폰저장">휴대폰 등록</button></div><div class="p36-msg" data-k="폰말"></div>`}
+  ${설정.기기 === false ? '' : '<div class="p36-sec">자동 로그인한 기기</div><div data-k="기기"></div>'}
 </div>`;
     const $ = (k) => bg.querySelector(`[data-k="${k}"]`);
-    const 말 = (k, 글, 좋음) => { const m = $(k); m.textContent = 글; m.className = 'mb-msg ' + (좋음 ? 'ok' : 'no'); };
+    const 말 = (k, 글, 좋음) => { const m = $(k); m.textContent = 글; m.className = 'p36-msg ' + (좋음 ? 'ok' : 'no'); };
     const 닫기 = () => { if (설정.돌아갈곳) { location.href = 설정.돌아갈곳; return; } bg.remove(); document.removeEventListener('keydown', 키); };
     const 키 = (e) => { if (e.key === 'Escape') 닫기(); };
     document.addEventListener('keydown', 키);
@@ -150,13 +150,13 @@
       const 칸 = $('기기');
       try {
         const d = await 부르기(설정, '기기'), 목록 = d.devices || d.list || [];
-        칸.innerHTML = (목록.length ? `<table class="mb-dv"><thead><tr><th>기기</th><th>켠 때</th><th>마지막 사용</th><th></th></tr></thead><tbody>${목록.map((x) => `<tr><td><b>${esc(x.name || '기기')}</b>${x.this_device ? '<div style="font-size:11.5px;color:#1f6b3a;font-weight:800">지금 이 기기</div>' : ''}</td><td>${esc(String(x.created_at || '-').slice(0, 16))}</td><td>${esc(String(x.last_used_at || '-').slice(0, 16))}</td><td style="text-align:right"><button type="button" class="mb-b g" data-끊기="${esc(x.id)}">끊기</button></td></tr>`).join('')}</tbody></table>`
-          : '<div class="mb-hint">자동 로그인(이 컴퓨터 기억)을 켠 기기가 없어요.</div>') +
-          `<div class="mb-r"><span class="mb-hint" style="flex:1">비밀번호를 바꾸면 다른 기기는 다시 로그인해야 해요.</span>${목록.length ? '<button type="button" class="mb-b r" data-k="모두끊기">모두 끊기</button>' : ''}</div>`;
+        칸.innerHTML = (목록.length ? `<table class="p36-dv"><thead><tr><th>기기</th><th>켠 때</th><th>마지막 사용</th><th></th></tr></thead><tbody>${목록.map((x) => `<tr><td><b>${esc(x.name || '기기')}</b>${x.this_device ? '<div style="font-size:11.5px;color:#1f6b3a;font-weight:800">지금 이 기기</div>' : ''}</td><td>${esc(String(x.created_at || '-').slice(0, 16))}</td><td>${esc(String(x.last_used_at || '-').slice(0, 16))}</td><td style="text-align:right"><button type="button" class="p36-b g" data-끊기="${esc(x.id)}">끊기</button></td></tr>`).join('')}</tbody></table>`
+          : '<div class="p36-hint">자동 로그인(이 컴퓨터 기억)을 켠 기기가 없어요.</div>') +
+          `<div class="p36-r"><span class="p36-hint" style="flex:1">비밀번호를 바꾸면 다른 기기는 다시 로그인해야 해요.</span>${목록.length ? '<button type="button" class="p36-b r" data-k="모두끊기">모두 끊기</button>' : ''}</div>`;
         칸.querySelectorAll('[data-끊기]').forEach((b) => { b.onclick = async () => { if (!confirm('이 기기의 자동 로그인을 끊을까요?')) return; try { await 부르기(설정, '기기', { method: 'DELETE' }, '/' + encodeURIComponent(b.dataset.끊기)); 기기그리기(); } catch (e) { alert(e.message); } }; });
         const 모두 = 칸.querySelector('[data-k="모두끊기"]');
         if (모두) 모두.onclick = async () => { if (!confirm('자동 로그인한 기기를 모두 끊을까요?\n\n이 기기도 끊겨서 다음에 다시 로그인해야 해요.')) return; try { const m = 설정.길 && 설정.길.모두끊기; if (m) await 부르기({ ...설정, 길: { ...설정.길, 기기: m.주소 } }, '기기', { method: m.방법 || 'POST' }); else await 부르기(설정, '기기', { method: 'DELETE' }); 기기그리기(); } catch (e) { alert(e.message); } };
-      } catch (e) { 칸.innerHTML = `<div class="mb-hint">${esc(e.message)}</div>`; }
+      } catch (e) { 칸.innerHTML = `<div class="p36-hint">${esc(e.message)}</div>`; }
     }
     document.body.appendChild(bg);
     if ($('폰저장')) 폰그리기();
@@ -170,13 +170,13 @@
     모양넣기();
     const 그리기 = (x) => {
       const n = 고르기(x);
-      자리.innerHTML = `<span class="mb-bar">${n ? `<button type="button" class="mb-me" title="내 정보 보기 · 고치기">${esc(이름표글(x))}<span class="mb-ed">✎</span></button>${n.소속 ? `<span class="mb-so">${esc(n.소속)}</span>` : ''}` : ''}${설정.나가기 ? '<button type="button" class="mb-out">로그아웃</button>' : ''}</span>`;
-      const b = 자리.querySelector('.mb-me');
+      자리.innerHTML = `<span class="p36-bar">${n ? `<button type="button" class="p36-me" title="내 정보 보기 · 고치기">${esc(이름표글(x))}<span class="p36-ed">✎</span></button>${n.소속 ? `<span class="p36-so">${esc(n.소속)}</span>` : ''}` : ''}${설정.나가기 ? '<button type="button" class="p36-out">로그아웃</button>' : ''}</span>`;
+      const b = 자리.querySelector('.p36-me');
       if (b) b.onclick = () => {
         if (설정.길 || 같은곳()) return 창(x, { ...설정, _다시: (y) => { 설정.나 = y; 그리기(y); } });
         location.href = 클로앞() + '/api/auth/my-page?back=' + encodeURIComponent(location.href);   // 다른 주소 → 클로 프로 '내 정보' 화면 → [돌아가기]
       };
-      const o = 자리.querySelector('.mb-out'); if (o) o.onclick = () => 설정.나가기();
+      const o = 자리.querySelector('.p36-out'); if (o) o.onclick = () => 설정.나가기();
     };
     const 나 = await 읽기(설정);
     그리기(나 && 나.원본);
