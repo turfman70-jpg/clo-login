@@ -14,6 +14,17 @@ const 비번 = { clo: 'T' + crypto.randomBytes(9).toString('hex') + '9!', admin:
 let p;
 // 가짜 클로 프로: 쿠키로 클로 로그인 /me 를 물어 아이디를 알고, 권한표대로 나.{화면, 고치기, 들어가기} 를 줌 (사장님 답 가 2026-12-12)
 const 권한표 = {};
+// 가짜 웹 장부 (사장님 2026-12-15 장부 하나): ledg1 만 아는 웹 — 다른 아이디는 502(못 닿음 → 이 PC 장부)
+const 웹장부 = { 비번: 'Web1234!x', 바꿈: [] };
+const 가짜웹 = require('node:http').createServer((req, res) => {
+  let 몸 = ''; req.on('data', (c) => (몸 += c)); req.on('end', () => {
+    const b = 몸 ? JSON.parse(몸) : {}, 보내 = (c, j, h = {}) => { res.writeHead(c, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(j)); };
+    if (req.url === '/api/auth/login') { if (b.login_id !== 'ledg1' || 웹장부.꺼짐) return 보내(502, {}); return b.password === 웹장부.비번 ? 보내(200, {}, { 'Set-Cookie': 'clo_sid=w1; Path=/' }) : 보내(401, { error: 'x' }); }
+    if (req.url === '/api/auth/me') return 보내(200, { login_id: 'ledg1', name: '웹 이름', role: '클로컴퍼니관리자', must_change_pw: false, org: { 사업장: '본사', 직급: '과장' } });
+    if (req.url === '/api/auth/password') { 웹장부.바꿈.push(b); 웹장부.비번 = b.next; return 보내(200, { ok: true }); }
+    return 보내(200, { ok: true });
+  });
+});
 const 가짜프로 = require('node:http').createServer(async (req, res) => {
   const me = await (await fetch(URL0 + '/api/auth/me', { headers: { cookie: req.headers.cookie || '' } })).json().catch(() => ({}));
   const 아이디 = me && (me.login_id || (me.user && me.user.login_id));
@@ -38,15 +49,16 @@ function 브라우저() {
 
 before(async () => {
   await new Promise((ok) => 가짜프로.listen(0, '127.0.0.1', ok));
+  await new Promise((ok) => 가짜웹.listen(0, '127.0.0.1', ok));
   fs.rmSync(임시, { recursive: true, force: true }); fs.mkdirSync(임시, { recursive: true });
   await 켜기('test-clo.db');
 });
 async function 켜기(dbName) {
-  p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, CLO_LOGIN_PORT: String(PORT), CLO_DB: path.join(임시, dbName), GA_DB: '', STEP_CLO_PASSWORD: 비번.clo, STEP_ADMIN_PASSWORD: 처음비번, STEP_TOKEN_SECRET: 열쇠, PORT: '', CLO_PRO_URL: `http://127.0.0.1:${가짜프로.address().port}` } });
+  p = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, CLO_LOGIN_PORT: String(PORT), CLO_DB: path.join(임시, dbName), GA_DB: '', STEP_CLO_PASSWORD: 비번.clo, STEP_ADMIN_PASSWORD: 처음비번, STEP_TOKEN_SECRET: 열쇠, PORT: '', CLO_PRO_URL: `http://127.0.0.1:${가짜프로.address().port}`, CLO_LEDGER_URL: `http://127.0.0.1:${가짜웹.address().port}` } });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(URL0 + '/api/health')).ok) return; } catch { /* 아직 */ } await new Promise((r) => setTimeout(r, 250)); }
   throw new Error('안 켜짐');
 }
-after(() => { 가짜프로.close(); try { p.kill(); } catch { /* */ } setTimeout(() => fs.rmSync(임시, { recursive: true, force: true }), 500); });
+after(() => { 가짜프로.close(); 가짜웹.close(); try { p.kill(); } catch { /* */ } setTimeout(() => fs.rmSync(임시, { recursive: true, force: true }), 500); });
 
 test('켜짐 · 계정은 사장님 10001 하나(clo · admin 자동 계정 없음 · 사장님 2026-12-11)', async () => {
   const h = await (await fetch(URL0 + '/api/health')).json();
@@ -305,6 +317,29 @@ test('화면 권한 한곳: 프로그램 메뉴 올리기 · 메뉴 × 직원 �
   assert.strictEqual((await fetch(URL0 + '/api/auth/screens/table?프로그램=mysolve')).status, 401);
   const pg = await fetch(URL0 + '/api/auth/screens-page'); assert.strictEqual(pg.status, 200); assert.match(await pg.text(), /parts\/33\/screen-center\.js/);
   for (const u of ['/api/auth/parts/33/screen-center.js', '/api/auth/parts/33/center-client.js']) assert.strictEqual((await fetch(URL0 + u)).status, 200, u);
+});
+
+test('장부 하나: 이 PC 로그인은 웹 장부를 따라감 · 바꾸기는 웹에서 먼저 · 다시 켜도 유지 (사장님 2026-12-15 "가로 해")', async () => {
+  const a = 브라우저();
+  assert.strictEqual((await a.로그인('ledg1', 'Wrong123!x', false)).status, 401, '웹이 틀리다 하면 안 들어감');
+  assert.strictEqual((await a.로그인('ledg1', 웹장부.비번, false)).status, 200, '웹이 맞다 하면 이 PC 에 계정이 없어도 들어감');
+  const me = await (await a.f('/api/auth/me')).json();
+  assert.strictEqual(me.name, '웹 이름'); assert.strictEqual(me.org.사업장, '본사');
+  const r = await a.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 웹장부.비번, next: 'New9876!y' }) });
+  assert.strictEqual(r.status, 200, await r.text());
+  assert.deepStrictEqual(웹장부.바꿈.at(-1), { current: 'Web1234!x', next: 'New9876!y' }, '웹 장부에서 바꿈');
+  assert.strictEqual((await 브라우저().로그인('ledg1', 'New9876!y', false)).status, 200);
+  assert.strictEqual((await 브라우저().로그인('ledg1', 'Web1234!x', false)).status, 401);
+  // 웹에서 바꾼 비밀번호(이 PC 는 모름)로도 바로 들어감 · 이 PC 예전 값은 안 됨
+  웹장부.비번 = 'Webonly1!z';
+  assert.strictEqual((await 브라우저().로그인('ledg1', 'New9876!y', false)).status, 401);
+  assert.strictEqual((await 브라우저().로그인('ledg1', 'Webonly1!z', false)).status, 200);
+  // 웹에 못 닿으면 이 PC 장부(마지막으로 맞춘 값)로 — 서버를 껐다 켜도 유지
+  웹장부.꺼짐 = true;
+  p.kill(); await new Promise((res) => setTimeout(res, 600));
+  await 켜기('새-빈-DB.db');
+  assert.strictEqual((await 브라우저().로그인('ledg1', 'Webonly1!z', false)).status, 200, '웹이 꺼져도 마지막 값으로');
+  웹장부.꺼짐 = false;
 });
 
 test('화면에서 바꾼 비밀번호는 서버가 다시 켜져도 유지 — 환경값으로 덮어쓰지 않음 (사장님 2026-12-12 "가로 해")', async () => {
