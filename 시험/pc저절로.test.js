@@ -4,6 +4,7 @@ const path = require('node:path'); const fs = require('node:fs'); const os = req
 const 켜기 = (port, env) => new Promise((ok, no) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pcauto-'));
   const p = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, CLO_LOGIN_PORT: String(port), PORT: '', GA_DB: '', CLO_DB: path.join(dir, 'l.db'), STEP_ADMIN_PASSWORD: 'A' + crypto.randomBytes(6).toString('hex') + '9!', STEP_CLO_PASSWORD: 'A' + crypto.randomBytes(6).toString('hex') + '9!', STEP_TEST_LOGIN: '', RENDER: '', RENDER_SERVICE_ID: '', ...env }, stdio: 'ignore' });
+  p.on('exit', () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 이미 없음 */ } });   // 시험 끝나면 임시 장부 지움
   const t0 = Date.now(); const 봄 = () => fetch(`http://127.0.0.1:${port}/api/auth/pc-login/on`).then(() => ok(p), () => (Date.now() - t0 > 15000 ? no(new Error('안 켜짐')) : setTimeout(봄, 200))); 봄();
 });
 const 브라우저 = { 'sec-fetch-mode': 'navigate' };
