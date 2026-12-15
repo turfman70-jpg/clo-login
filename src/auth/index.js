@@ -93,6 +93,7 @@ function ensureFirst(db, { role, login, display, envName, fileName, label }) {
 }
 // 서비스 운영사 '클로 컴퍼니' 관리자 (2026-12-09 사장님) — 마이설계 관리자 창 · 모든 법인대리점 관리
 // 사장님 결정 2026-12-11: 사장님 관리자 아이디는 10001 하나. 세션이 만든 clo · admin 자동 계정은 없앰. 비밀번호 = 환경변수 STEP_ADMIN_PASSWORD(Render 화면)
+const LG = require('../ledger');   // 🗂 로그인 장부 하나 — 이 PC 는 웹 장부를 따라감 (사장님 2026-12-15)
 const LR = require('../../core/login-rules'); // 로그인 규칙 한곳 (사장님 아이디 · 비밀번호 · 기억 · 방식)
 const ensureClo = (db) => ensureFirst(db, { role: ROLES.CLO, login: LR.current().owner_id, display: '사장님', envName: 'STEP_ADMIN_PASSWORD', fileName: '초기사장님', label: '사장님(클로 컴퍼니 관리자)' });
 function removeSessionMadeAccounts(db) {
@@ -294,6 +295,10 @@ function attach(app, db) {
     const password = String((req.body || {}).password || '');
     if (!login_id || !password) throw err(400, '아이디와 비밀번호를 입력하세요');
 
+    // 🗂 장부 하나 (사장님 2026-12-15): 이 PC 는 웹 장부에 먼저 물음 → 맞으면 이 PC 계정을 웹과 같게 · 웹이 틀리다면 안 들어감 · 웹에 못 닿으면 이 PC 장부
+    const 웹 = LG.켜짐() ? await LG.확인(login_id, password).catch(() => null) : null;
+    if (웹 && !웹.ok) { log(login_id, null, false, 'ledger_' + 웹.status, ip); throw err(웹.status === 403 ? 403 : 401, 웹.status === 403 && 웹.error ? 웹.error : '아이디 또는 비밀번호가 맞지 않습니다'); }
+    if (웹 && 웹.ok && 웹.me) await 장부맞추기(login_id, password, 웹.me);
     const row = db.prepare(`SELECT u.*, (u.locked_until > datetime('now','localtime')) AS locked, a.status AS agent_status
       FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.login_id = ?`).get(login_id);
     if (!row) {
@@ -313,6 +318,16 @@ function attach(app, db) {
     if ((req.body || {}).remember) rememberDevice(req, res, row.id);
     return me;
   }));
+
+  // 웹 장부에서 받은 사람으로 이 PC 계정을 맞춤 (비밀번호는 방금 웹이 맞다고 한 값 그대로 · 새로 만들지 않음)
+  async function 장부맞추기(login_id, password, me) {
+    const hash = await pw.hash(password), o = me.org || {};
+    const cur = db.prepare('SELECT id FROM auth_users WHERE login_id = ?').get(login_id);
+    const 칸 = [me.role, me.name || null, me.must_change_pw ? 1 : 0, o.사업장 || null, o.직급 || null, o.직책 || null, o.부서 || null];
+    if (cur) db.prepare(`UPDATE auth_users SET password_hash = ?, role = ?, display_name = COALESCE(?, display_name), first_pw = ?, org_site = ?, org_grade = ?, org_duty = ?, org_dept = ?,
+      active = 1, failed_count = 0, locked_until = NULL, updated_at = datetime('now','localtime') WHERE id = ?`).run(hash, ...칸, cur.id);
+    else if (![ROLES.FC, '조직장'].includes(me.role)) db.prepare(`INSERT INTO auth_users (password_hash, role, display_name, first_pw, org_site, org_grade, org_duty, org_dept, login_id) VALUES (?,?,?,?,?,?,?,?,?)`).run(hash, ...칸, login_id);
+  }
 
   // ---------- 이 컴퓨터 기억 (core/device-keys) ----------
   function rememberDevice(req, res, userId) {
@@ -351,6 +366,27 @@ function attach(app, db) {
   // 같은 PC = 소켓이 127.0.0.1 이고, 누가 대신 넘겨준 요청이 아닐 때만 (X-Forwarded-For · Forwarded 가 붙으면 바깥 손님을 넘긴 것 · 2026-12-11)
   const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
   const testOn = (req) => process.env.STEP_TEST_LOGIN === '1' && isLocal(req);
+  // 이 PC 저절로 들어가기 (사장님 2026-12-15 "내 컴퓨터에서 되는 모든 로그인은 자동으로" · 마이설계총괄 경유 · clopro-rules)
+  //   GET /api/auth/pc-login?next=<이 PC 주소> → 10001 로 진짜 세션(쿠키 clo_sid · localhost 는 포트끼리 쿠키를 같이 씀) → next 로 돌아감
+  //   켜지는 때: 웹 서버(Render)가 아님 · CLO_PC_AUTO_LOGIN 이 '0' 이 아님 · 브라우저가 이 PC 에서 4900 에 바로 연 것
+  //     (소켓 127.0.0.1/::1 · 넘겨준 표시(X-Forwarded-For · Forwarded · X-Real-IP) 없음 · Host 가 localhost/127.0.0.1 · 브라우저 주소창 이동(sec-fetch-mode: navigate))
+  //   휴대폰(172.30.x.x) · 웹 · 다른 서버가 대신 부른 요청은 404 — 지금처럼 로그인. 들어간 기록은 로그인 기록에 'pc_auto'
+  const pc켜짐 = () => !process.env.RENDER && !process.env.RENDER_SERVICE_ID && process.env.NODE_ENV !== 'production' && process.env.STEP_COOKIE_SECURE !== '1' && process.env.CLO_PC_AUTO_LOGIN !== '0';   // 웹(게이트웨이: RENDER · NODE_ENV=production · 보안 쿠키)은 셋 중 하나만 있어도 꺼짐
+  const 이PC주소 = (v) => { try { const u = new URL(String(v)); return (u.protocol === 'http:' || u.protocol === 'https:') && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname); } catch { return false; } };
+  const pc바로 = (req) => pc켜짐() && isLocal(req) && !req.headers['x-real-ip']
+    && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(String(req.headers.host || '')) && req.headers['sec-fetch-mode'] === 'navigate';
+  r.get('/pc-login', awrap((req, res) => {
+    if (!pc바로(req)) throw err(404, '없는 주소입니다');
+    const next = 이PC주소(req.query.next) ? String(req.query.next) : null;
+    if (!req.user) {
+      const row = db.prepare(`SELECT * FROM auth_users WHERE login_id = '10001' AND active = 1`).get();
+      if (!row) throw err(404, '10001 계정이 없어요');
+      finishLogin(req, res, row, 'pc_auto');
+    }
+    if (next) { res.redirect(302, next); return undefined; }
+    return { ok: true, login_id: req.user ? req.user.login_id : '10001' };
+  }));
+  r.get('/pc-login/on', awrap(() => ({ on: pc켜짐() })));   // 화면이 '이 PC 저절로'를 써 볼지 (판단은 /pc-login 이 다시 함)
   r.get('/test-mode', awrap((req) => {
     if (!testOn(req)) return { on: false };
     const users = db.prepare(`SELECT u.login_id, u.role, COALESCE(u.display_name, a.name, u.login_id) AS name
@@ -535,6 +571,11 @@ function attach(app, db) {
     }
     const bad = pw.checkStrength(next);
     if (bad) throw err(400, bad);
+    // 🗂 장부 하나: 이 PC 에서 바꾸면 웹 장부에서 먼저 바꿈 (사장님 2026-12-15) · 웹에 못 닿으면 이 PC 만 바뀌고, 다음에 웹에 닿는 로그인 때 웹 값으로 다시 맞춰짐
+    if (LG.켜짐() && !viaSocial) {
+      const w = await LG.바꾸기(req.user.login_id, String(current || ''), String(next)).catch(() => null);
+      if (w && !w.ok) throw err(400, w.error || '지금 비밀번호가 맞지 않습니다');
+    }
     db.prepare(`UPDATE auth_users SET password_hash = ?, must_change_pw = 0, first_pw = 0, failed_count = 0, locked_until = NULL, pw_changed_at = datetime('now','localtime'),
       updated_at = datetime('now','localtime') WHERE id = ?`).run(await pw.hash(next), req.user.id);
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND token_hash <> ?`).run(req.user.id, req.sessionHash);
