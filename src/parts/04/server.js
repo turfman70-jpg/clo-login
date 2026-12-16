@@ -1,7 +1,7 @@
 /* 04 보험사 · 상품 목록 — 창고 서버 부분 (2026-12-09 마이설계 서버/modules/products 에서 이사 · 옛 주소 그대로)
    GET  /api/m/products            ?보험사=&종류=&검색=&협회=생보|손보&판매중지=포함|만|뺌&쪽=1&개수=100(최대 1000)
         → { 받은때, 기준일, 전체, 쪽, 개수, 상품: [{ id, 협회, 보험사, 상품명, 종류, 종류들, 세부, 채널, 판매시작, 처음본날, 마지막본날, 판매중지, 판매중지날, 공시화면, 보험사주소 }] }
-   GET  /api/m/products/summary · /companies(+ 누리집 · 설계사로그인 · 설계사로그인_출처 · 설계사로그인_확인일 · 로고 · 로고_출처 · 로고_확인일) · /kinds · /item/:id · /log (받기 기록)
+   GET  /api/m/products/summary · /companies(+ 누리집 · 설계사로그인 · 설계사로그인_출처 · 설계사로그인_확인일 · 로고 · 로고_출처 · 로고_확인일 · 자산총계_억원 · 자산총계_기준일 · 자산총계_출처 · 순서) · /kinds · /item/:id · /log (받기 기록)
    POST /api/m/products/refresh    → 지금 받기 시작 (이 PC 안에서 온 요청만 · 마이설계 4300 은 관리자 확인 뒤 여기로 넘김)
    자료: 도구.자료폴더/상품표.json · 받기기록.jsonl
    저절로 받기: 월 1회 · 새 상품만 · 요청 사이 8초 (CLAW_PRODUCTS_AUTO=0 이면 끔) · 창고 켜고 15분 뒤 처음 살핌
@@ -43,9 +43,9 @@ exports.mount = (app, 도구) => {
     for (const p of 상품들()) { const k = p.협회 + "|" + p.보험사; const x = m.get(k) || { 보험사: p.보험사, 협회: p.협회, 상품수: 0, 판매중: 0 }; x.상품수++; if (!p.판매중지) x.판매중++; m.set(k, x); }
     // 🔗 누리집 · 설계사 로그인 주소 (보험사정보.json · 스텝 보험사 바로가기 · 사장님 2026-12-14) — 모르면 null
     let 정보 = {}; try { 정보 = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "보험사정보.json"), "utf8")).보험사 || {}; } catch (e) { /* 없음 */ }
-    const 빈 = { 누리집: null, 설계사로그인: null, 설계사로그인_출처: null, 설계사로그인_확인일: null, 로고: null, 로고_출처: null, 로고_확인일: null };
+    const 빈 = { 누리집: null, 설계사로그인: null, 설계사로그인_출처: null, 설계사로그인_확인일: null, 로고: null, 로고_출처: null, 로고_확인일: null, 자산총계_억원: null, 자산총계_기준일: null, 자산총계_출처: null, 순서: null };
     res.set("Cache-Control", "no-cache");
-    res.json([...m.values()].map((x) => ({ ...x, ...빈, ...(정보[x.보험사] || {}) })).sort((a, b) => a.협회.localeCompare(b.협회) || a.보험사.localeCompare(b.보험사, "ko")));
+    res.json([...m.values()].map((x) => ({ ...x, ...빈, ...(정보[x.보험사] || {}) })).sort((a, b) => a.협회.localeCompare(b.협회) || (a.순서 ?? 1e9) - (b.순서 ?? 1e9) || a.보험사.localeCompare(b.보험사, "ko")));   // 순서(규모순 · 협회별) 먼저 · 없으면 이름 순
   });
   r.get("/item/:id", (req, res) => {
     const p = 상품들().find((x) => x.id === req.params.id);
