@@ -1,228 +1,339 @@
 {
-  "설명": "보험사마다 공식 누리집 · 설계사(FC) 로그인 화면 주소 (스텝 보험사 바로가기 요청 · 사장님 2026-12-14 \"보험사 클릭하면 보험사 로그인 창을 열 수 있게\") — 이름은 /api/m/products/companies 의 보험사 이름 그대로 · 모르면 비움 · 값은 보험사정보가져오기.js 로 스텝 docs/보험사_설계사로그인주소.md 에서",
-  "고친날": "2026-12-14",
+  "설명": "보험사마다 공식 누리집 · 설계사(FC) 로그인 화면 주소 (스텝 보험사 바로가기 요청 · 사장님 2026-12-14 \"보험사 클릭하면 보험사 로그인 창을 열 수 있게\") — 이름은 /api/m/products/companies 의 보험사 이름 그대로 · 모르면 비움 · 값은 보험사정보가져오기.js 로 스텝 docs/보험사_설계사로그인주소.md 에서 · 로고 = 각 보험사 공식 누리집의 아이콘(apple-touch-icon · favicon) 주소 (2026-12-16 스텝 보험사 바로가기 · 사장님)",
+  "고친날": "2026-12-16",
   "보험사": {
     "교보라이프플래닛생명": {
       "누리집": "https://www.lifeplanet.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.lifeplanet.co.kr/term/images/apple-icon-180x180.png",
+      "로고_출처": "https://www.lifeplanet.co.kr/startmain/main.dev (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "교보생명": {
       "누리집": "https://www.kyobo.com",
       "설계사로그인": "https://ga.kyobo.com",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://resource.kyobo.com/dgt/web/pc/common/img/common/favicon.ico",
+      "로고_출처": "https://www.kyobo.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "동양생명": {
       "누리집": "https://www.myangel.co.kr",
       "설계사로그인": "https://1004.myangel.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.myangel.co.kr/icon/apple-touch-icon.png",
+      "로고_출처": "https://www.myangel.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "라이나생명": {
       "누리집": "https://www.lina.co.kr",
       "설계사로그인": "https://ga.lina.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.lina.co.kr/favicon.ico",
+      "로고_출처": "https://www.lina.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "메트라이프생명": {
       "누리집": "https://www.metlife.co.kr",
       "설계사로그인": "https://metplus.metlife.co.kr/nexacro/AgentPortal/index.jsp",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.metlife.co.kr/content/dam/globalMarketingPlatformAssets/images/social/nf/favicon.ico",
+      "로고_출처": "https://www.metlife.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "미래에셋생명": {
       "누리집": "https://life.miraeasset.com",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://life.miraeasset.com/favicon.ico",
+      "로고_출처": "https://life.miraeasset.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "삼성생명": {
       "누리집": "https://www.samsunglife.com",
       "설계사로그인": "https://ga.samsunglife.com",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.samsunglife.com/favicon.ico",
+      "로고_출처": "https://www.samsunglife.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "신한라이프생명": {
       "누리집": "https://www.shinhanlife.co.kr",
       "설계사로그인": "https://ga.shinhanlife.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.shinhanlife.co.kr/resources/images/fav/icon_1024.png",
+      "로고_출처": "https://www.shinhanlife.co.kr/hp/cdha0010.do (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "처브라이프생명": {
       "누리집": "https://www.chubblife.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.chubblife.co.kr/images/html/icon/favicon.ico",
+      "로고_출처": "https://www.chubblife.co.kr/index.do (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "푸본현대생명": {
       "누리집": "https://www.fubonhyundai.com",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.fubonhyundai.com/favicon.ico",
+      "로고_출처": "https://www.fubonhyundai.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "하나생명": {
       "누리집": "https://www.hanalife.co.kr",
       "설계사로그인": "https://ga.hanalife.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.hanalife.co.kr/favicon.ico",
+      "로고_출처": "https://www.hanalife.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "한화생명": {
       "누리집": "https://www.hanwhalife.com",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.hanwhalife.com/favicon.ico",
+      "로고_출처": "https://www.hanwhalife.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "흥국생명": {
       "누리집": "https://www.heungkuklife.co.kr",
       "설계사로그인": "https://sales.heungkuklife.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.heungkuklife.co.kr/hk_web/img/favicon.ico",
+      "로고_출처": "https://www.heungkuklife.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "ABL생명": {
       "누리집": "https://www.abllife.co.kr",
       "설계사로그인": "https://ga.abllife.co.kr",
       "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.abllife.co.kr/resources/images/favicon/apple-touch-icon-152x152.png",
+      "로고_출처": "https://www.abllife.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "AIA생명": {
       "누리집": "https://www.aia.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.aia.co.kr/favicon.ico",
+      "로고_출처": "https://www.aia.co.kr/ko.html (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "BNP파리바카디프생명": {
       "누리집": "https://www.cardif.co.kr",
       "설계사로그인": "https://ga.cardif.co.kr",
       "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.cardif.co.kr/favicon.ico",
+      "로고_출처": "https://www.cardif.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "DB생명": {
       "누리집": "https://www.idblife.com",
       "설계사로그인": "https://etopia.idblife.com",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.idblife.com/images/favicon.ico",
+      "로고_출처": "https://www.idblife.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "IBK연금보험": {
       "누리집": "https://www.ibki.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.ibki.co.kr/favicon.ico",
+      "로고_출처": "https://www.ibki.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "iM라이프": {
       "누리집": "https://www.imlifeins.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.imlifeins.co.kr/favicon.ico",
+      "로고_출처": "https://www.imlifeins.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "KB라이프생명": {
       "누리집": "https://www.kblife.co.kr",
       "설계사로그인": "https://sfa.kblife.co.kr",
       "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.kblife.co.kr/favicon.ico",
+      "로고_출처": "https://www.kblife.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "KDB생명": {
       "누리집": "https://www.kdblife.co.kr",
       "설계사로그인": "https://sfa.kdblife.co.kr",
       "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.kdblife.co.kr/html/ics/images/common/favicon/KDB_ICON_32X32.png",
+      "로고_출처": "https://www.kdblife.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "NH농협생명": {
       "누리집": "https://www.nhlife.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.nhlife.co.kr/favicon.ico",
+      "로고_출처": "https://www.nhlife.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "농협손보": {
       "누리집": "https://www.nhfire.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.nhfire.co.kr/static/favicons/default/favicon-180.png?v=2",
+      "로고_출처": "https://www.nhfire.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "라이나손보(에이스손보)": {
       "누리집": "https://www.chubb.com/kr-kr/",
       "설계사로그인": "https://iagency.aceinsurance.co.kr",
       "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.chubb.com/content/dam/aem-chubb-global/logo/favicon.ico",
+      "로고_출처": "https://www.chubb.com/kr-kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "롯데손보": {
       "누리집": "https://www.lotteins.co.kr",
       "설계사로그인": "https://lottero.lotteins.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": null,
+      "로고_출처": null,
+      "로고_확인일": null
     },
     "메리츠화재": {
       "누리집": "https://www.meritzfire.com",
       "설계사로그인": "https://sales.meritzfire.com",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.meritzfire.com/favicon.ico",
+      "로고_출처": "https://www.meritzfire.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "삼성화재": {
       "누리집": "https://www.samsungfire.com",
       "설계사로그인": "https://ga.samsungfire.com",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.samsungfire.com/resources/images/common/favicon.ico",
+      "로고_출처": "https://www.samsungfire.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "신한EZ손해보험": {
       "누리집": "https://www.shinhanez.co.kr",
       "설계사로그인": "https://ga.shinhanez.co.kr",
       "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.shinhanez.co.kr/favicon.ico",
+      "로고_출처": "https://www.shinhanez.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "카카오페이손해보험": {
       "누리집": "https://www.kakaopayinsure.com",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": null,
+      "로고_출처": null,
+      "로고_확인일": null
     },
     "하나손보": {
       "누리집": "https://www.hanainsure.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.hanainsure.co.kr/static/resources/favicon.ico",
+      "로고_출처": "https://www.hanainsure.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "한화손보": {
       "누리집": "https://www.hwgeneralins.com",
       "설계사로그인": "https://portal.hwgeneralins.com",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.hwgeneralins.com/images/common/favi.ico",
+      "로고_출처": "https://www.hwgeneralins.com/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "현대해상": {
       "누리집": "https://www.hi.co.kr",
       "설계사로그인": "https://sp.hi.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.hi.co.kr/favicon.ico",
+      "로고_출처": "https://www.hi.co.kr (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "흥국화재": {
       "누리집": "https://www.heungkukfire.co.kr",
       "설계사로그인": "https://salesup.heungkukfire.co.kr",
       "설계사로그인_출처": "보험사 옛 영업포탈의 주소 변경 안내 화면",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.heungkukfire.co.kr/favicon.ico",
+      "로고_출처": "https://www.heungkukfire.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "AIG손보": {
       "누리집": "https://www.aig.co.kr",
       "설계사로그인": "https://ga.aig.co.kr",
       "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.aig.co.kr/favicon.ico",
+      "로고_출처": "https://www.aig.co.kr/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "AXA손보": {
       "누리집": "https://www.axa.co.kr",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.axa.co.kr/favicon.ico",
+      "로고_출처": "https://www.axa.co.kr/cui/ (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "DB손보": {
       "누리집": "https://www.idbins.com",
       "설계사로그인": null,
       "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.idbins.com/pcweb/images/common/favicon.ico",
+      "로고_출처": "https://www.idbins.com/FWMAIV0001.do (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     },
     "KB손보": {
       "누리집": "https://www.kbinsure.co.kr",
       "설계사로그인": "https://nsales.kbinsure.co.kr",
       "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14"
+      "설계사로그인_확인일": "2026-12-14",
+      "로고": "https://www.kbinsure.co.kr/extrnl/image/favicon/favicon.ico",
+      "로고_출처": "https://www.kbinsure.co.kr/main.ec (공식 누리집 아이콘)",
+      "로고_확인일": "2026-12-16"
     }
   }
 }
