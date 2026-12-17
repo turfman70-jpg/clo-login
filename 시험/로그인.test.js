@@ -377,3 +377,36 @@ test('창고 04 보험사 · 상품 목록을 웹에서도 읽기만: /api/auth/
   assert.strictEqual((await fetch(URL0 + '/api/auth/warehouse/api/m/premiums/prices')).status, 200);
   assert.strictEqual((await fetch(URL0 + '/api/auth/warehouse/api/m/products/refresh', { method: 'POST' })).status, 403);
 });
+
+test('대리점 코드 4자리: 조직 받기에 코드 표 · 새 대리점 계정 = 코드-사번 · 대리점 주소 로그인 · 대리점 이름 (세션 D · 사장님 2026-12-16)', async () => {
+  p.kill();
+  for (let i = 0; i < 40; i++) { try { await fetch(URL0 + '/api/health'); } catch { break; } await new Promise((res) => setTimeout(res, 250)); }   // 앞 서버가 다 꺼질 때까지
+  await 켜기('대리점코드.db');   // 앞 시험이 10001 비밀번호를 바꿔 두어 새 DB 로
+  const b = 브라우저();
+  const 첫 = await b.로그인('10001', 처음비번, false);   // 새 DB = 환경값(처음 비밀번호)
+  assert.strictEqual(첫.status, 200, await 첫.clone().text());
+  const 받기 = await b.f('/api/auth/sync/org', { method: 'POST', body: JSON.stringify({
+    system_agencies: [{ id: 1, name: '1번 대리점' }, { id: 7, name: '시험 본부' }],
+    org_agency_codes: [{ agency_id: 1, code: '1001' }, { agency_id: 7, code: '1007' }],
+  }) });
+  assert.strictEqual(받기.status, 200, await 받기.clone().text());
+  assert.strictEqual((await 받기.json()).counts.org_agency_codes, 2);
+  // 이름
+  assert.deepStrictEqual(await (await b.f('/api/auth/agency-name?code=1007')).json(), { name: '시험 본부' });
+  assert.strictEqual((await b.f('/api/auth/agency-name?code=9999')).status, 404);
+  assert.strictEqual((await b.f('/api/auth/agency-name?code=abc')).status, 404);
+  // 승인 계정: 코드가 앞에 붙음
+  const 만듦 = await b.f('/api/auth/approvals/account', { method: 'POST', body: JSON.stringify({ login_id: 'F000008', agency_id: 7, display_name: '시험 대표' }) });
+  assert.strictEqual(만듦.status, 200, await 만듦.clone().text());
+  const 계정 = await 만듦.json();
+  assert.strictEqual(계정.login_id, '1007-F000008');
+  // 대리점 주소 로그인: 사번만 + 코드
+  const 로그인 = (id, pw, code) => 브라우저().f('/api/auth/login', { method: 'POST', body: JSON.stringify({ login_id: id, password: pw, agency_code: code }) });
+  assert.strictEqual((await 로그인('F000008', 계정.temp_password, '1007')).status, 200);
+  assert.strictEqual((await 로그인('F000008', 계정.temp_password, '1001')).status, 401);   // 다른 대리점 주소
+  assert.strictEqual((await 로그인('F000008', 계정.temp_password)).status, 401);          // 코드 없는 화면에서 사번만은 안 됨
+  assert.strictEqual((await 로그인('1007-F000008', 계정.temp_password)).status, 200);     // 코드 없는 화면은 전체 아이디로
+  // 사장님 10001: 코드 없는 화면은 그대로 · 대리점 주소에서는 대리점 사람이 아니라 막힘
+  assert.strictEqual((await 로그인('10001', 처음비번)).status, 200);
+  assert.strictEqual((await 로그인('10001', 처음비번, '1007')).status, 401);
+});

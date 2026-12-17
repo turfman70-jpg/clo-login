@@ -184,6 +184,8 @@ function attach(app, db) {
   for (const c of ['org_site', 'org_grade', 'org_duty', 'org_dept']) if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE auth_users ADD COLUMN ${c} TEXT`);
   if (!db.prepare(`PRAGMA table_info(auth_sessions)`).all().some((c) => c.name === 'login_how')) db.exec(`ALTER TABLE auth_sessions ADD COLUMN login_how TEXT`);
   DK.ensure(db); // 이 컴퓨터 기억(auth_devices)
+  // 대리점 코드 4자리(세션 D · 사장님 2026-12-16) — 스텝 /sync/org 가 보내 줌 · 대리점 계정 아이디 = '코드-사번'
+  db.exec(`CREATE TABLE IF NOT EXISTS org_agency_codes (agency_id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE)`);
   T.ensure(db);  // auth_users.agency_id · auth_sessions.view_agency_id · 클로 열람 기록 (비어 있는 계정 대리점 채우기)
   // 새 DB: db.js 의 대리점 칸 작업(agency-migrate)이 auth_users 가 생기기 전에 돌아 계정 트리거가 빠짐 → 여기서 한 번 더 (모자란 것만)
   if (T.on(db) && !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_agency_auth_users'").get()) {
@@ -289,11 +291,40 @@ function attach(app, db) {
 
   const r = express.Router();
 
+  // ---------- 대리점 코드 4자리 (세션 D 설계 스텝 docs/대리점코드_로그인.md · 사장님 2026-12-16) ----------
+  const 코드모양 = /^\d{4}$/;
+  const 대리점코드 = (agencyId) => (agencyId ? (db.prepare('SELECT code FROM org_agency_codes WHERE agency_id = ?').get(Number(agencyId)) || {}).code || null : null);
+  const 코드대리점 = (code) => (코드모양.test(String(code || '')) ? (db.prepare('SELECT agency_id FROM org_agency_codes WHERE code = ?').get(String(code)) || {}).agency_id || null : null);
+  // 새 대리점 계정 아이디 앞에 '코드-' (코드가 있을 때만 · 이미 붙어 있으면 그대로)
+  const 코드붙이기 = (login, agencyId) => { const c = 대리점코드(agencyId), l = String(login || ''); return c && !l.startsWith(c + '-') ? c + '-' + l : l; };
+  // 대리점 주소에서 연 로그인: '코드-아이디' 먼저 · 없으면 아이디 그대로인 계정 중 그 대리점 사람만 · 둘 다 이 PC에 없으면 '코드-아이디'(웹 장부에 물어봄)
+  function 대리점로그인아이디(code, id) {
+    const ag = 코드대리점(code);
+    if (!ag) return { 막음: true };
+    const 붙인 = code + '-' + id;
+    if (db.prepare('SELECT 1 FROM auth_users WHERE login_id = ?').get(붙인)) return { login_id: 붙인 };
+    const 그대로 = db.prepare('SELECT agency_id FROM auth_users WHERE login_id = ?').get(id);
+    if (그대로) return Number(그대로.agency_id) === Number(ag) ? { login_id: id } : { 막음: true };
+    return { login_id: 붙인 };
+  }
+  r.get('/agency-name', awrap((req) => {
+    const ag = 코드대리점(req.query.code);
+    const row = ag && db.prepare('SELECT * FROM system_agencies WHERE id = ?').get(ag);
+    if (!row || ['해지', 'closed', 'inactive'].includes(String(row.status || ''))) throw err(404, '없는 대리점 코드입니다');
+    return { name: row.name };
+  }));
+
   r.post('/login', awrap(async (req, res) => {
     const ip = req.ip || '';
-    const login_id = String((req.body || {}).login_id || '').trim();
+    let login_id = String((req.body || {}).login_id || '').trim();
     const password = String((req.body || {}).password || '');
     if (!login_id || !password) throw err(400, '아이디와 비밀번호를 입력하세요');
+    const agency_code = String((req.body || {}).agency_code || '').trim();
+    if (agency_code) {   // 대리점 주소에서 연 로그인 (없으면 지금과 똑같음 · 10001 그대로)
+      const 찾음 = 대리점로그인아이디(agency_code, login_id);
+      if (찾음.막음) { await pw.verify(password, pw.DUMMY); log(agency_code + '-' + login_id, null, false, 'no_user', ip); throw err(401, '아이디 또는 비밀번호가 맞지 않습니다'); }
+      login_id = 찾음.login_id;
+    }
 
     // 🗂 장부 하나 (사장님 2026-12-15): 이 PC 는 웹 장부에 먼저 물음 → 맞으면 이 PC 계정을 웹과 같게 · 웹이 틀리다면 안 들어감 · 웹에 못 닿으면 이 PC 장부
     const 웹 = LG.켜짐() ? await LG.확인(login_id, password).catch(() => null) : null;
@@ -488,6 +519,7 @@ function attach(app, db) {
   // 같은 PC면 그냥, 아니면 X-Clo-Secret(aud=step). 로그인에 필요한 칸만 받고, 나머지 칸(생년월일 · 주소 · 계좌 등)은 비움.
   // use_mysolve(마이설계 사용)는 클로 로그인이 원본이라 그대로 둠.
   const SYNC_OK = {
+    org_agency_codes: ['agency_id', 'code'],   // 대리점 코드 4자리 (세션 D · 2026-12-16 · 스텝 4a7a87b 부터 보냄)
     org_units: ['id', 'code', 'name', 'level', 'type', 'parent_id', 'manager_id', 'status', 'agency_id'],
     agents: ['id', 'emp_no', 'name', 'phone', 'org_unit_id', 'position', 'status', 'planner_code', 'agency_id'],
     system_agencies: ['id', 'name', 'kind', 'root_unit_id', 'agent_id', 'admin_user_id'],
@@ -503,7 +535,7 @@ function attach(app, db) {
     const agencyId = Number(b.agency_id) || 0;
     if (!agencyId) throw err(400, '대리점 번호(agency_id)가 필요합니다');
     if (T.on(db) && !db.prepare('SELECT 1 FROM system_agencies WHERE id = ?').get(agencyId)) throw err(400, '클로 로그인에 아직 없는 대리점입니다 — 조직을 먼저 보내 주세요');
-    const made = LM.createAgencyAdmin(db, req.user.id, { ...b, agency_id: agencyId, ip: req.ip });
+    const made = LM.createAgencyAdmin(db, req.user.id, { ...b, login_id: 코드붙이기(b.login_id, agencyId), agency_id: agencyId, ip: req.ip });   // 대리점 코드 있으면 '코드-아이디'
     let ms = null;
     if (b.open_unit_id != null && b.open_unit_id !== '') {
       try { ms = mysolve.openRoot(db, req.user.id, Number(b.open_unit_id)); }
@@ -683,10 +715,12 @@ function attach(app, db) {
     const agency_id = b.role === ROLES.CLO ? null : req.user.tenantOn ? req.user.tenant : T.agencyOfAgent(db, agent_id) || LM.agencyOf(db, req.user.id) || null;
     if (req.user.tenantOn && b.role !== ROLES.CLO && !agency_id) throw err(400, '대리점을 먼저 골라 주세요');
     if (agent_id && db.prepare(`SELECT id FROM auth_users WHERE agent_id = ?`).get(agent_id)) throw err(400, '이 FC에게는 이미 계정이 있습니다');
+    const 사번 = String(b.login_id);
+    if (b.role !== ROLES.CLO && agency_id) b.login_id = 코드붙이기(b.login_id, agency_id);   // 대리점 계정 = '코드-사번' (코드 있을 때만 · 클로 계정은 그대로)
     if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(b.login_id)) throw err(400, '이미 있는 아이디입니다');
     // 직원 등록(창고 31 · 2026-12-11 사장님): first_pw_is_id → 처음 비밀번호 = 아이디 · 첫 로그인 직후 바꿔야만 씀
-    const 처음아이디 = !!b.first_pw_is_id && LR.current().first_pw_is_id && String(b.login_id) !== LR.current().owner_id;   // 규칙 한곳(core/login-rules.js first_pw_is_id) · 사장님 아이디는 빼고
-    let temp = null, password = 처음아이디 ? String(b.login_id) : b.password;
+    const 처음아이디 = !!b.first_pw_is_id && LR.current().first_pw_is_id && 사번 !== LR.current().owner_id;   // 규칙 한곳(core/login-rules.js first_pw_is_id) · 사장님 아이디는 빼고
+    let temp = null, password = 처음아이디 ? 사번 : b.password;   // 처음 비밀번호 = 화면에 보이는 사번(코드 앞붙임 전)
     if (처음아이디) { /* 아이디 그대로 · 바꾸기 전엔 못 씀 */ } else if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
     const o = 조직칸(b, {});
     const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id, first_pw, org_site, org_grade, org_duty, org_dept) VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?)`)
