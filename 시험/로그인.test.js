@@ -414,6 +414,24 @@ test('대리점 코드 4자리: 조직 받기에 코드 표 · 새 대리점 계
   assert.strictEqual((await 로그인('F000008', 계정.temp_password, '1001')).status, 401);   // 다른 대리점 주소
   assert.strictEqual((await 로그인('F000008', 계정.temp_password)).status, 401);          // 코드 없는 화면에서 사번만은 안 됨
   assert.strictEqual((await 로그인('1007-F000008', 계정.temp_password)).status, 200);     // 코드 없는 화면은 전체 아이디로
+  // 개발자 역할 (사장님 결정 2026-12-17): 대표 · 클로만 주고 뺌
+  const 대표 = 브라우저();
+  assert.strictEqual((await 대표.로그인('1007-F000008', 'F000008', false)).status, 200);
+  assert.strictEqual((await 대표.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 'F000008', next: 'Rep12345!a' }) })).status, 200);
+  assert.strictEqual((await (await 대표.f('/api/auth/me')).json()).rep, true);
+  const 개 = await 대표.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'dev01', role: '개발자' }) });
+  assert.strictEqual(개.status, 200, await 개.clone().text());
+  const 개발자 = await 개.json();
+  assert.strictEqual(개발자.login_id, '1007-dev01');
+  const 관 = await 대표.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'adm02', role: '본사관리자' }) });
+  assert.strictEqual(관.status, 200, await 관.clone().text());
+  const 일반 = 브라우저();
+  assert.strictEqual((await 일반.f('/api/auth/login', { method: 'POST', body: JSON.stringify({ login_id: 'adm02', password: 'adm02', agency_code: '1007' }) })).status, 200);
+  assert.strictEqual((await 일반.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 'adm02', next: 'Adm12345!a' }) })).status, 200);
+  assert.strictEqual((await (await 일반.f('/api/auth/me')).json()).rep, false);
+  assert.strictEqual((await 일반.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'dev02', role: '개발자' }) })).status, 403);
+  assert.strictEqual((await 일반.f('/api/auth/users/' + 개발자.id, { method: 'PUT', body: JSON.stringify({ role: '총무' }) })).status, 403);   // 빼기도 막힘
+  assert.strictEqual((await 대표.f('/api/auth/users/' + 개발자.id, { method: 'PUT', body: JSON.stringify({ role: '총무' }) })).status, 200);
   // 사장님 10001: 코드 없는 화면은 그대로 · 대리점 주소에서는 대리점 사람이 아니라 막힘
   assert.strictEqual((await 로그인('10001', 처음비번)).status, 200);
   assert.strictEqual((await 로그인('10001', 처음비번, '1007')).status, 401);

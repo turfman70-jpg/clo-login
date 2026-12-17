@@ -6,10 +6,11 @@ const ROLES = Object.freeze({
   MANAGER: '조직장',
   AGENT: 'FC',
   GA: '총무',        // 대리점 안 내근직 (2026-12-09 사장님) — 자기 대리점 FC · 조직장 · 총무에게 임시 비밀번호 발급(core/login-methods). 업무 자료 범위는 없음([])
+  DEV: '개발자',      // 대리점 개발자 (사장님 결정 2026-12-17) — 업무 자료 범위 없음([]) · 주고 빼기는 클로 컴퍼니 관리자 · 그 대리점 대표만 (src/auth/index.js 개발자권한)
   CUSTOMER: '고객', // 자리만 — 마이설계 회원 로그인과 연결 예정
 });
 const T = require('../../core/tenant'); // 대리점 나누기 — 범위는 늘 '자기 대리점 안'에서 (2026-12-10)
-const STAFF_ROLES = [ROLES.CLO, ROLES.ADMIN, ROLES.HR, ROLES.MANAGER, ROLES.AGENT, ROLES.GA];
+const STAFF_ROLES = [ROLES.CLO, ROLES.ADMIN, ROLES.HR, ROLES.MANAGER, ROLES.AGENT, ROLES.GA, ROLES.DEV];
 const ALL_SCOPE_ROLES = [ROLES.CLO, ROLES.ADMIN, ROLES.HR]; // agentIds = null (전체)
 // 역할 확인: 클로컴퍼니관리자는 '본사관리자'가 허용된 곳이면 모두 통과 (모듈은 계속 ROLES.ADMIN 만 적으면 됨)
 const roleIn = (role, roles) => roles.includes(role) || (role === ROLES.CLO && roles.includes(ROLES.ADMIN));

@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS auth_users (
   login_id       TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- 로그인 아이디
   password_hash  TEXT NOT NULL,                         -- scrypt$N$r$p$salt$hash (Node 내장 crypto.scrypt)
   display_name   TEXT,                                  -- 화면 표시 이름(비우면 연결된 FC 이름)
-  role           TEXT NOT NULL CHECK (role IN ('클로컴퍼니관리자','본사관리자','정산인사담당','조직장','FC','총무','고객')),
+  role           TEXT NOT NULL CHECK (role IN ('클로컴퍼니관리자','본사관리자','정산인사담당','조직장','FC','총무','개발자','고객')),
   agent_id       INTEGER REFERENCES agents(id),         -- 조직장·FC는 필수, 내근은 선택
   member_id      TEXT,                                  -- (예약) 고객 역할: 마이설계 회원 id
   phone          TEXT,                                  -- 비밀번호 찾기용 휴대폰(숫자만). FC 정보(agents.phone)가 있으면 그것이 먼저. 예전 DB는 index.js 가 칸을 추가

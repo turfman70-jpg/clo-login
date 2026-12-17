@@ -279,6 +279,7 @@ function attach(app, db) {
     me.login_methods = LM.get(db, me.agency_id);          // { A, B, C }
     me.login_caps = LM.capsOf(me.login_methods);          // { social, passkey, sms, temp }
     me.can_issue_temp = [ROLES.CLO, ROLES.ADMIN, ROLES.GA, ROLES.MANAGER].includes(u.role);
+    me.rep = 대표인가(u);   // 대리점 대표 (개발자 역할 주고 빼기 · 2026-12-17)
     me.pw_without_current = !!(how && String(how).startsWith('social:') && fresh && me.login_caps.social);
     return me;
   }
@@ -654,6 +655,20 @@ function attach(app, db) {
 
   // ---------- 계정 관리 (본사관리자) ----------
   const admin = [requireLogin, scope.requireRole(ROLES.ADMIN)];
+  // ---------- 개발자 역할 (사장님 결정 2026-12-17 '대리점 개발자') ----------
+  // 대표 = 클로 프로 [스텝에 개설] · 스텝 승인으로 만든 맨 위 관리자 계정(createAgencyAdmin → 임시 비밀번호 기록 how='승인') 또는 system_agencies.admin_user_id
+  const 대표인가 = (u) => {
+    if (!u || !u.id) return false;
+    if (db.prepare("SELECT 1 FROM auth_temp_pw_log WHERE user_id = ? AND how = '승인'").get(u.id)) return true;
+    try { return !!db.prepare('SELECT 1 FROM system_agencies WHERE admin_user_id = ?').get(u.id); } catch { return false; }
+  };
+  // '개발자'를 주거나 빼는 것: 클로 컴퍼니 관리자, 또는 같은 대리점 대표만 — 그 밖은 403
+  function 개발자권한(req, 대상대리점) {
+    if (req.user.role === ROLES.CLO) return;
+    const 내대리점 = db.prepare('SELECT agency_id FROM auth_users WHERE id = ?').get(req.user.id)?.agency_id;
+    if (대표인가(req.user) && 내대리점 && Number(내대리점) === Number(대상대리점)) return;
+    throw err(403, "'개발자' 역할은 클로 컴퍼니 관리자나 그 대리점 대표만 주고 뺄 수 있어요");
+  }
   const USER_SQL = `SELECT u.id, u.login_id, u.display_name, u.role, u.agent_id, u.active, u.must_change_pw, u.phone,
       (SELECT GROUP_CONCAT(provider) FROM auth_social s WHERE s.user_id = u.id) AS socials,
       u.last_login_at, u.created_at, (u.locked_until > datetime('now','localtime')) AS locked,
@@ -724,6 +739,7 @@ function attach(app, db) {
     const 처음아이디 = 사번 !== LR.current().owner_id;   // 처음 비밀번호 = 사번 · 어떤 경우라도 (사장님 결정 2026-12-17) · 사장님 아이디만 빼고
     let temp = null, password = 처음아이디 ? 사번 : b.password;   // 처음 비밀번호 = 화면에 보이는 사번(코드 앞붙임 전)
     if (처음아이디) { /* 아이디 그대로 · 바꾸기 전엔 못 씀 */ } else if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
+    if (b.role === ROLES.DEV) 개발자권한(req, agency_id);
     const o = 조직칸(b, {});
     const rr = db.prepare(`INSERT INTO auth_users (login_id, password_hash, display_name, role, agent_id, phone, must_change_pw, agency_id, first_pw, org_site, org_grade, org_duty, org_dept) VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?)`)
       .run(String(b.login_id), await pw.hash(password), b.display_name || null, b.role, agent_id, normPhone(b.phone), agency_id, 처음아이디 ? 1 : 0, o.org_site, o.org_grade, o.org_duty, o.org_dept);
@@ -750,6 +766,7 @@ function attach(app, db) {
       active: b.active === undefined ? cur.active : (b.active ? 1 : 0),
       phone: b.phone === undefined ? cur.phone : normPhone(b.phone),
     };
+    if ((next.role === ROLES.DEV) !== (cur.role === ROLES.DEV)) 개발자권한(req, cur.agency_id);   // 개발자 주기 · 빼기
     if (needsAgent(next.role) && !next.agent_id) throw err(400, '조직장·FC 계정은 FC를 연결해야 합니다');
     if (next.agent_id !== cur.agent_id) assertAgentInScope(req, next.agent_id);
     if (next.agent_id && db.prepare(`SELECT id FROM auth_users WHERE agent_id = ? AND id <> ?`).get(next.agent_id, id)) throw err(400, '이 FC에게는 이미 계정이 있습니다');
