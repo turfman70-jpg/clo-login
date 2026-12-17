@@ -400,6 +400,10 @@ test('대리점 코드 4자리: 조직 받기에 코드 표 · 새 대리점 계
   assert.strictEqual(만듦.status, 200, await 만듦.clone().text());
   const 계정 = await 만듦.json();
   assert.strictEqual(계정.login_id, '1007-F000008');
+  assert.strictEqual(계정.temp_password, 'F000008');   // 처음 비밀번호 = 사번 (사장님 결정 2026-12-17)
+  const 직원 = await b.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'staff77', role: '클로컴퍼니관리자', password: 'Abcd1234!x' }) });
+  assert.strictEqual(직원.status, 200, await 직원.clone().text());
+  assert.strictEqual((await 브라우저().로그인('staff77', 'staff77', false)).status, 200);   // 비밀번호를 줘도 처음은 사번
   // 대리점 주소 로그인: 사번만 + 코드
   const 로그인 = (id, pw, code) => 브라우저().f('/api/auth/login', { method: 'POST', body: JSON.stringify({ login_id: id, password: pw, agency_code: code }) });
   assert.strictEqual((await 로그인('F000008', 계정.temp_password, '1007')).status, 200);

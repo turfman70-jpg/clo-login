@@ -719,7 +719,7 @@ function attach(app, db) {
     if (b.role !== ROLES.CLO && agency_id) b.login_id = 코드붙이기(b.login_id, agency_id);   // 대리점 계정 = '코드-사번' (코드 있을 때만 · 클로 계정은 그대로)
     if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(b.login_id)) throw err(400, '이미 있는 아이디입니다');
     // 직원 등록(창고 31 · 2026-12-11 사장님): first_pw_is_id → 처음 비밀번호 = 아이디 · 첫 로그인 직후 바꿔야만 씀
-    const 처음아이디 = !!b.first_pw_is_id && LR.current().first_pw_is_id && 사번 !== LR.current().owner_id;   // 규칙 한곳(core/login-rules.js first_pw_is_id) · 사장님 아이디는 빼고
+    const 처음아이디 = 사번 !== LR.current().owner_id;   // 처음 비밀번호 = 사번 · 어떤 경우라도 (사장님 결정 2026-12-17) · 사장님 아이디만 빼고
     let temp = null, password = 처음아이디 ? 사번 : b.password;   // 처음 비밀번호 = 화면에 보이는 사번(코드 앞붙임 전)
     if (처음아이디) { /* 아이디 그대로 · 바꾸기 전엔 못 씀 */ } else if (password) { const bad = pw.checkStrength(password); if (bad) throw err(400, bad); } else { temp = password = pw.randomPassword(10); }
     const o = 조직칸(b, {});
@@ -773,8 +773,8 @@ function attach(app, db) {
     // { to_id: true } = 처음 비밀번호(아이디)로 되돌림 · 첫 로그인 때 다시 바꿈 (직원 등록 · 한공구처럼)
     const 그아이디 = db.prepare(`SELECT login_id FROM auth_users WHERE id = ?`).get(id).login_id;
     if ((req.body || {}).to_id && 그아이디 === LR.current().owner_id) throw err(400, '사장님 계정은 처음 비밀번호(아이디)로 되돌리지 않습니다');
-    const 아이디로 = !!(req.body || {}).to_id && LR.current().first_pw_is_id && 그아이디 !== LR.current().owner_id;
-    const temp = 아이디로 ? 그아이디 : pw.randomPassword(10);
+    const 아이디로 = 그아이디 !== LR.current().owner_id;   // 초기화도 사번으로 (사장님 결정 2026-12-17 "어떤 경우라도") · 사장님 계정만 예전대로
+    const temp = 아이디로 ? 그아이디.replace(/^\d{4}-/, '') : pw.randomPassword(10);
     db.prepare(`UPDATE auth_users SET password_hash=?, must_change_pw=1, first_pw=?, failed_count=0, locked_until=NULL, updated_at=datetime('now','localtime') WHERE id=?`)
       .run(await pw.hash(temp), 아이디로 ? 1 : 0, id);
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).run(id);

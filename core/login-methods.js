@@ -236,11 +236,14 @@ function logTemp(db, { userId, issuer, how, ip }) {
     .run(userId, t ? t.login_id : null, by ? by.id : null, by ? by.login_id : null, by ? by.role : null, how || null, ip ? String(ip).slice(0, 60) : null);
 }
 
+// 처음 비밀번호 = 사번 (사장님 결정 2026-12-17 "처음 비밀번호는 사번이야. 아이디로 적용시켜. 어떤 경우라도 저렇게 어렵게 만들지 마.") — 대리점 코드 앞붙임('1001-')은 떼고
+const 사번Of = (login) => String(login || '').replace(/^\d{4}-/, '');
 function issueTemp(db, issuerId, targetId, { ip } = {}) {
   const c = canIssueTemp(db, issuerId, targetId);
   if (!c.ok) throw err(403, c.reason);
   const t = userRow(db, targetId);
-  const temp = pw.randomPassword(10);
+  const temp = 사번Of(t.login_id);   // 무작위 임시 비밀번호 안 씀 (사장님 2026-12-17)
+  if (cols(db, 'auth_users').includes('first_pw')) db.prepare(`UPDATE auth_users SET first_pw = 1 WHERE id = ?`).run(t.id);
   db.prepare(`UPDATE auth_users SET password_hash = ?, must_change_pw = 1, failed_count = 0, locked_until = NULL, updated_at = datetime('now','localtime') WHERE id = ?`)
     .run(pw.hashSync(temp), t.id);
   db.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).run(t.id);
@@ -285,7 +288,7 @@ function createAgencyAdmin(db, by, o = {}) {
   const phone = String(o.phone || '').replace(/\D/g, '') || null;
   if (phone && !/^01\d{8,9}$/.test(phone)) throw err(400, '휴대폰 번호를 정확히 입력해 주세요 (예: 010-1234-5678)');
   const agencyId = Number(o.agency_id) || 0;
-  const temp = pw.randomPassword(10);
+  const temp = 사번Of(login);   // 처음 비밀번호 = 사번 (사장님 2026-12-17 · 무작위 안 씀)
   const hasAgencyCol = cols(db, 'auth_users').includes('agency_id');
   let id;
   db.exec('SAVEPOINT lm_admin');
@@ -294,6 +297,7 @@ function createAgencyAdmin(db, by, o = {}) {
       .run(login, pw.hashSync(temp), o.display_name || null, role, agentId, phone);
     id = Number(r.lastInsertRowid);
     if (hasAgencyCol && agencyId) db.prepare(`UPDATE auth_users SET agency_id = ? WHERE id = ?`).run(agencyId, id);
+    if (cols(db, 'auth_users').includes('first_pw')) db.prepare(`UPDATE auth_users SET first_pw = 1 WHERE id = ?`).run(id);
     logTemp(db, { userId: id, issuer: me.id, how: '승인', ip: o.ip });
     const methods = o.methods ? write(db, agencyId, o.methods, me.login_id) : get(db, agencyId);
     db.exec('RELEASE lm_admin');
