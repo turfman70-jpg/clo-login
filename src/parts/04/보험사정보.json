@@ -290,9 +290,9 @@
     },
     "농협손보": {
       "누리집": "https://www.nhfire.co.kr",
-      "설계사로그인": null,
-      "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://ss.nhfire.co.kr/smartweb_prj/index_t.jsp",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 128531,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
@@ -303,35 +303,37 @@
     },
     "라이나손보(에이스손보)": {
       "누리집": "https://www.chubb.com/kr-kr/",
-      "설계사로그인": "https://iagency.aceinsurance.co.kr",
-      "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://ga.linagi.com/html/gap/GA/GAZ911M0.html",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 10776,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
       "순서": 11,
       "로고": "https://www.chubb.com/content/dam/aem-chubb-global/logo/favicon.ico",
       "로고_출처": "https://www.chubb.com/kr-kr/ (공식 누리집 아이콘)",
-      "로고_확인일": "2026-12-16"
+      "로고_확인일": "2026-12-16",
+      "설계사로그인_예전": "https://iagency.aceinsurance.co.kr"
     },
     "롯데손보": {
       "누리집": "https://www.lotteins.co.kr",
-      "설계사로그인": "https://lottero.lotteins.co.kr",
-      "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://lottero.lotteins.co.kr/ncrmwebroot/webfw/html/nawlogon.jsp",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 136377,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
       "순서": 7,
       "로고": null,
       "로고_출처": null,
-      "로고_확인일": null
+      "로고_확인일": null,
+      "설계사로그인_예전": "https://lottero.lotteins.co.kr"
     },
     "메리츠화재": {
       "누리집": "https://www.meritzfire.com",
       "설계사로그인": "https://sales.meritzfire.com",
-      "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 431349,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
@@ -342,16 +344,17 @@
     },
     "삼성화재": {
       "누리집": "https://www.samsungfire.com",
-      "설계사로그인": "https://ga.samsungfire.com",
-      "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://erp.samsungfire.com/login.html?EPApp=1.0.0.0",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 1124436,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
       "순서": 1,
       "로고": "https://www.samsungfire.com/resources/images/common/favicon.ico",
       "로고_출처": "https://www.samsungfire.com/ (공식 누리집 아이콘)",
-      "로고_확인일": "2026-12-16"
+      "로고_확인일": "2026-12-16",
+      "설계사로그인_예전": "https://ga.samsungfire.com"
     },
     "신한EZ손해보험": {
       "누리집": "https://www.shinhanez.co.kr",
@@ -386,9 +389,9 @@
     },
     "하나손보": {
       "누리집": "https://www.hanainsure.co.kr",
-      "설계사로그인": null,
-      "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://sfa.saleshana.com/wq/login",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 29085,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
@@ -400,8 +403,8 @@
     "한화손보": {
       "누리집": "https://www.hwgeneralins.com",
       "설계사로그인": "https://portal.hwgeneralins.com",
-      "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 195465,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
@@ -413,8 +416,8 @@
     "현대해상": {
       "누리집": "https://www.hi.co.kr",
       "설계사로그인": "https://sp.hi.co.kr",
-      "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 483125,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
@@ -425,29 +428,31 @@
     },
     "흥국화재": {
       "누리집": "https://www.heungkukfire.co.kr",
-      "설계사로그인": "https://salesup.heungkukfire.co.kr",
-      "설계사로그인_출처": "보험사 옛 영업포탈의 주소 변경 안내 화면",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://sales.heungkukfire.co.kr/#/login",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 114090,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
       "순서": 9,
       "로고": "https://www.heungkukfire.co.kr/favicon.ico",
       "로고_출처": "https://www.heungkukfire.co.kr/ (공식 누리집 아이콘)",
-      "로고_확인일": "2026-12-16"
+      "로고_확인일": "2026-12-16",
+      "설계사로그인_예전": "https://salesup.heungkukfire.co.kr"
     },
     "AIG손보": {
       "누리집": "https://www.aig.co.kr",
-      "설계사로그인": "https://ga.aig.co.kr",
-      "설계사로그인_출처": "공식 누리집 링크",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://sso.aig.co.kr/gaLogin/gaLogin.jsp",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 10672,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
       "순서": 12,
       "로고": "https://www.aig.co.kr/favicon.ico",
       "로고_출처": "https://www.aig.co.kr/ (공식 누리집 아이콘)",
-      "로고_확인일": "2026-12-16"
+      "로고_확인일": "2026-12-16",
+      "설계사로그인_예전": "https://ga.aig.co.kr"
     },
     "AXA손보": {
       "누리집": "https://www.axa.co.kr",
@@ -464,9 +469,9 @@
     },
     "DB손보": {
       "누리집": "https://www.idbins.com",
-      "설계사로그인": null,
-      "설계사로그인_출처": "주소 확인 필요",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://www.mdbins.com/chrome.html",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 601037,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
@@ -477,16 +482,17 @@
     },
     "KB손보": {
       "누리집": "https://www.kbinsure.co.kr",
-      "설계사로그인": "https://nsales.kbinsure.co.kr",
-      "설계사로그인_출처": "설계사 안내 블로그에 나온 보험사 도메인 주소를 직접 열어 화면 제목으로 확인",
-      "설계사로그인_확인일": "2026-12-14",
+      "설계사로그인": "https://nsales.kbinsure.co.kr/eus/ch/ch_index.jsp",
+      "설계사로그인_출처": "인카 의정부B본부 업무지원 앱(upmujiwon) CO_SITES 영업조직 로그인 주소 (스텝 inslink/login-defaults.json)",
+      "설계사로그인_확인일": "2026-12-17",
       "자산총계_억원": 445557,
       "자산총계_기준일": "2026-06-30",
       "자산총계_출처": "금융감독원 FISIS 핵심경영지표 자산(파인 fine.fss.or.kr › 금융회사 핵심경영지표)",
       "순서": 4,
       "로고": "https://www.kbinsure.co.kr/extrnl/image/favicon/favicon.ico",
       "로고_출처": "https://www.kbinsure.co.kr/main.ec (공식 누리집 아이콘)",
-      "로고_확인일": "2026-12-16"
+      "로고_확인일": "2026-12-16",
+      "설계사로그인_예전": "https://nsales.kbinsure.co.kr"
     }
   }
 }
