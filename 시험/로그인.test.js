@@ -150,10 +150,10 @@ test('직원 등록: 처음 비밀번호 = 아이디 · 바꾸기 전엔 다른 
   const 계정들 = await (await b.f('/api/auth/accounts')).json();
   assert.strictEqual(계정들.계정.find((x) => x.아이디 === 'staff9a').부서, '영업');
   assert.strictEqual((await (await s3.f('/api/auth/me')).json()).org.직급, '과장');
-  // 규칙 한곳: GET /api/auth/rules 에 보이고 · 끄면 막지 않음 · 다시 켬
+  // 규칙 한곳: GET /api/auth/rules 에 보이고 · 꺼도 처음 로그인은 꼭 바꿈 (사장님 2026-12-17 '처음 로그인하면 비밀번호 바꾸게 해')
   assert.strictEqual((await (await b.f('/api/auth/rules')).json()).규칙.first_pw_is_id, true);
   assert.strictEqual((await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ first_pw_is_id: false }) })).status, 200);
-  assert.strictEqual((await s3.f('/api/auth/mysolve')).status, 200);
+  assert.strictEqual((await s3.f('/api/auth/mysolve')).status, 403);
   assert.strictEqual((await b.f('/api/auth/rules', { method: 'PUT', body: JSON.stringify({ first_pw_is_id: true }) })).status, 200);
   assert.strictEqual((await s3.f('/api/auth/mysolve')).status, 403);
 });
@@ -403,7 +403,11 @@ test('대리점 코드 4자리: 조직 받기에 코드 표 · 새 대리점 계
   assert.strictEqual(계정.temp_password, 'F000008');   // 처음 비밀번호 = 사번 (사장님 결정 2026-12-17)
   const 직원 = await b.f('/api/auth/users', { method: 'POST', body: JSON.stringify({ login_id: 'staff77', role: '클로컴퍼니관리자', password: 'Abcd1234!x' }) });
   assert.strictEqual(직원.status, 200, await 직원.clone().text());
-  assert.strictEqual((await 브라우저().로그인('staff77', 'staff77', false)).status, 200);   // 비밀번호를 줘도 처음은 사번
+  const s77 = 브라우저();
+  assert.strictEqual((await s77.로그인('staff77', 'staff77', false)).status, 200);   // 비밀번호를 줘도 처음은 사번
+  assert.strictEqual((await s77.f('/api/auth/users')).status, 403);   // 바꾸기 전엔 다른 곳 못 감 (사장님 2026-12-17)
+  assert.strictEqual((await s77.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 'staff77', next: 'staff77' }) })).status, 400);
+  assert.strictEqual((await s77.f('/api/auth/password', { method: 'POST', body: JSON.stringify({ current: 'staff77', next: 'Qwer1234!z' }) })).status, 200);
   // 대리점 주소 로그인: 사번만 + 코드
   const 로그인 = (id, pw, code) => 브라우저().f('/api/auth/login', { method: 'POST', body: JSON.stringify({ login_id: id, password: pw, agency_code: code }) });
   assert.strictEqual((await 로그인('F000008', 계정.temp_password, '1007')).status, 200);

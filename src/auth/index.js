@@ -453,7 +453,7 @@ function attach(app, db) {
     if (!name) throw err(400, '이름을 넣어 주세요');
     if (name.length > 30) throw err(400, '이름은 30자까지예요');
     const f = db.prepare('SELECT first_pw, login_id FROM auth_users WHERE id = ?').get(req.user.id);
-    if (f && f.first_pw && LR.current().first_pw_is_id && f.login_id !== LR.current().owner_id) throw err(403, '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요');
+    if (f && f.first_pw && f.login_id !== LR.current().owner_id) throw err(403, '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요');
     db.prepare(`UPDATE auth_users SET display_name = ?, updated_at = datetime('now','localtime') WHERE id = ?`).run(name, req.user.id);
     log(req.user.login_id, req.user.id, true, 'name_change', req.ip || '');
     return { ok: true, name };
@@ -603,6 +603,8 @@ function attach(app, db) {
     }
     const bad = pw.checkStrength(next);
     if (bad) throw err(400, bad);
+    // 사번(처음 비밀번호)과 같은 비밀번호는 안 받음 (사장님 2026-12-17 "처음 로그인하면 비밀번호 바꾸게 해")
+    if (String(next) === String(req.user.login_id).replace(/^\d{4}-/, '') || String(next) === String(req.user.login_id)) throw err(400, '사번(아이디)과 다른 비밀번호를 정하세요');
     // 🗂 장부 하나: 이 PC 에서 바꾸면 웹 장부에서 먼저 바꿈 (사장님 2026-12-15) · 웹에 못 닿으면 이 PC 만 바뀌고, 다음에 웹에 닿는 로그인 때 웹 값으로 다시 맞춰짐
     if (LG.켜짐() && !viaSocial) {
       const w = await LG.바꾸기(req.user.login_id, String(current || ''), String(next)).catch(() => null);
@@ -822,7 +824,7 @@ function attach(app, db) {
   app.use('/api', (req, res, next) => {
     if (!req.user || 바꾸기전열림.has(req.path)) return next();
     const f = db.prepare('SELECT first_pw, login_id FROM auth_users WHERE id = ?').get(req.user.id);
-    if (f && f.first_pw && LR.current().first_pw_is_id && f.login_id !== LR.current().owner_id) return res.status(403).json({ error: '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요', code: 'must_change_pw' });
+    if (f && f.first_pw && f.login_id !== LR.current().owner_id) return res.status(403).json({ error: '처음 비밀번호를 새 비밀번호로 바꾼 뒤에 쓸 수 있어요', code: 'must_change_pw' });
     next();
   });
   app.use('/api', require('../clo-pro-guard')(db, ROLES));   // 클로컴퍼니관리자(사장님 말고)는 클로 프로 화면 권한대로 (사장님 답 가 2026-12-12)
