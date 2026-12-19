@@ -13,6 +13,7 @@ const LM = require('../../core/login-methods');       // 대리점별 로그인 
 const AT = require('../../core/auth-token');          // '이 사람 누구?' 짧게 사는 토큰 (창고 이사 대비)
 const T = require('../../core/tenant');             // 대리점 나누기 — 거르는 길 하나 (2026-12-10)
 const DK = require('../../core/device-keys');         // '이 컴퓨터 기억' (한공구 adminDevices · buyerDevices 를 다시 짬)
+const RN = require('../../core/login-rename');        // 사번 = 아이디 함께 바꾸기 (2026-12-18)
 
 const COOKIE = process.env.CLO_COOKIE || 'clo_sid'; // 클로 로그인: 스텝(step_sid)과 같은 PC에서 부딪치지 않게 이름을 바꿈
 // 사장님 결정 2026-12-11 "니네가 만든 규정은 다 삭제": 실패 잠금 · IP 거부 · 자동 로그아웃 시간 · 강제 변경 없음.
@@ -184,8 +185,11 @@ function attach(app, db) {
   for (const c of ['org_site', 'org_grade', 'org_duty', 'org_dept']) if (!db.prepare(`PRAGMA table_info(auth_users)`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE auth_users ADD COLUMN ${c} TEXT`);
   if (!db.prepare(`PRAGMA table_info(auth_sessions)`).all().some((c) => c.name === 'login_how')) db.exec(`ALTER TABLE auth_sessions ADD COLUMN login_how TEXT`);
   DK.ensure(db); // 이 컴퓨터 기억(auth_devices)
+  RN.ensure(db); // 사번 = 아이디 함께 바꾸기 기록 (core/login-rename · 사장님 2026-12-18)
   // 대리점 코드 4자리(세션 D · 사장님 2026-12-16) — 스텝 /sync/org 가 보내 줌 · 대리점 계정 아이디 = '코드-사번'
   db.exec(`CREATE TABLE IF NOT EXISTS org_agency_codes (agency_id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE)`);
+  // 대표로 지정된 계정 칸 — 스텝이 보내 주는데 새 DB 표에는 칸이 없어 버려졌음 → 10001(1001 대리점 대표)을 대표로 못 알아봄 (2026-12-18)
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'system_agencies'").get() && !db.prepare('PRAGMA table_info(system_agencies)').all().some((c) => c.name === 'admin_user_id')) db.exec('ALTER TABLE system_agencies ADD COLUMN admin_user_id INTEGER');
   T.ensure(db);  // auth_users.agency_id · auth_sessions.view_agency_id · 클로 열람 기록 (비어 있는 계정 대리점 채우기)
   // 새 DB: db.js 의 대리점 칸 작업(agency-migrate)이 auth_users 가 생기기 전에 돌아 계정 트리거가 빠짐 → 여기서 한 번 더 (모자란 것만)
   if (T.on(db) && !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_agency_auth_users'").get()) {
@@ -279,6 +283,7 @@ function attach(app, db) {
     me.login_methods = LM.get(db, me.agency_id);          // { A, B, C }
     me.login_caps = LM.capsOf(me.login_methods);          // { social, passkey, sms, temp }
     me.can_issue_temp = [ROLES.CLO, ROLES.ADMIN, ROLES.GA, ROLES.MANAGER].includes(u.role);
+    me.prev_logins = RN.olds(db, u.id);   // 예전 아이디들 (이 PC 가 웹 장부를 따라갈 때 같은 사람인지 앎 · 2026-12-18)
     me.rep = 대표인가(u);   // 대리점 대표 (개발자 역할 주고 빼기 · 2026-12-17)
     me.pw_without_current = !!(how && String(how).startsWith('social:') && fresh && me.login_caps.social);
     return me;
@@ -306,6 +311,7 @@ function attach(app, db) {
     if (db.prepare('SELECT 1 FROM auth_users WHERE login_id = ?').get(붙인)) return { login_id: 붙인 };
     const 그대로 = db.prepare('SELECT agency_id FROM auth_users WHERE login_id = ?').get(id);
     if (그대로) return Number(그대로.agency_id) === Number(ag) ? { login_id: id } : { 막음: true };
+    if (!RN.now(db, 붙인)) { const 바뀐 = RN.now(db, id); if (바뀐) return Number(바뀐.agency_id) === Number(ag) ? { login_id: id } : { 막음: true }; }
     return { login_id: 붙인 };
   }
   r.get('/agency-name', awrap((req) => {
@@ -328,8 +334,17 @@ function attach(app, db) {
     }
 
     // 🗂 장부 하나 (사장님 2026-12-15): 이 PC 는 웹 장부에 먼저 물음 → 맞으면 이 PC 계정을 웹과 같게 · 웹이 틀리다면 안 들어감 · 웹에 못 닿으면 이 PC 장부
-    const 웹 = LG.켜짐() ? await LG.확인(login_id, password).catch(() => null) : null;
-    if (웹 && !웹.ok) { log(login_id, null, false, 'ledger_' + 웹.status, ip); throw err(웹.status === 403 ? 403 : 401, 웹.status === 403 && 웹.error ? 웹.error : '아이디 또는 비밀번호가 맞지 않습니다'); }
+    // 사번이 바뀐 사람이 예전 아이디로 들어오면: 비밀번호까지 맞을 때만 새 아이디를 알려 줌 (예전 아이디로 새 계정이 생기지 않게 여기서 끝냄 · 2026-12-18)
+    if (!db.prepare('SELECT 1 FROM auth_users WHERE login_id = ?').get(login_id)) {
+      const 바뀐 = RN.now(db, login_id);
+      if (바뀐) {
+        const 맞음 = (await pw.verify(password, 바뀐.password_hash)) || (바뀐.first_pw && password === RN.bare(login_id));
+        log(login_id, 바뀐.id, false, 'renamed', ip);
+        throw err(401, 맞음 && 바뀐.active ? `아이디가 ${RN.bare(바뀐.login_id)}(으)로 바뀌었어요. 새 아이디로 로그인해 주세요${바뀐.first_pw ? '. 처음 비밀번호도 새 아이디와 같아요' : ''}` : '아이디 또는 비밀번호가 맞지 않습니다');
+      }
+    }
+    const 웹 = LG.켜짐() ? await 장부확인(login_id, password) : null;
+    if (웹 && !웹.ok) { log(login_id, null, false, 'ledger_' + 웹.status, ip); throw err(웹.status === 403 ? 403 : 401, (웹.status === 403 || /로 바뀌었어요/.test(웹.error || '')) && 웹.error ? 웹.error : '아이디 또는 비밀번호가 맞지 않습니다'); }
     if (웹 && 웹.ok && 웹.me) await 장부맞추기(login_id, password, 웹.me);
     const row = db.prepare(`SELECT u.*, (u.locked_until > datetime('now','localtime')) AS locked, a.status AS agent_status
       FROM auth_users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.login_id = ?`).get(login_id);
@@ -351,9 +366,31 @@ function attach(app, db) {
     return me;
   }));
 
+  // 이 PC 에서 아이디가 바뀐 사람: 웹 장부가 새 아이디를 아직 모르면 예전 아이디로 물음 (2026-12-18 · core/login-rename)
+  //   처음 비밀번호인 사람은 이 PC 처음 비밀번호(새 사번)가 기준이라 이 PC 장부로 봄(null)
+  async function 장부확인(login_id, password) {
+    const 웹 = await LG.확인(login_id, password).catch(() => null);
+    if (!웹 || 웹.ok || 웹.status !== 401) return 웹;
+    const 나 = db.prepare('SELECT id, first_pw FROM auth_users WHERE login_id = ?').get(login_id);
+    const 예전 = 나 ? RN.olds(db, 나.id)[0] : null;
+    if (!예전 || 예전 === login_id) return 웹;
+    if (나.first_pw && password === RN.bare(login_id)) return null;
+    const 웹2 = await LG.확인(예전, password).catch(() => null);
+    return 웹2 && 웹2.ok && 웹2.me && 웹2.me.must_change_pw ? 웹 : 웹2;   // 웹에 남은 처음 비밀번호(예전 사번)로는 안 들어감
+  }
+  async function 장부바꾸기(나, current, next) {
+    const 웹 = await LG.바꾸기(나.login_id, current, next).catch(() => null);
+    if (!웹 || 웹.ok || 웹.status !== 401) return 웹;
+    const 예전 = RN.olds(db, 나.id)[0];
+    if (!예전 || 예전 === 나.login_id) return 웹;
+    const 처음 = db.prepare('SELECT first_pw FROM auth_users WHERE id = ?').get(나.id).first_pw;
+    return LG.바꾸기(예전, 처음 ? RN.bare(예전) : current, next).catch(() => null);
+  }
+
   // 웹 장부에서 받은 사람으로 이 PC 계정을 맞춤 (비밀번호는 방금 웹이 맞다고 한 값 그대로 · 새로 만들지 않음)
   async function 장부맞추기(login_id, password, me) {
     const hash = await pw.hash(password), o = me.org || {};
+    RN.follow(db, login_id, me.prev_logins, LR.current().owner_id);   // 웹에서 먼저 아이디가 바뀐 사람 → 이 PC 예전 계정을 그대로 이어 씀
     const cur = db.prepare('SELECT id FROM auth_users WHERE login_id = ?').get(login_id);
     const 칸 = [me.role, me.name || null, me.must_change_pw ? 1 : 0, o.사업장 || null, o.직급 || null, o.직책 || null, o.부서 || null];
     if (cur) db.prepare(`UPDATE auth_users SET password_hash = ?, role = ?, display_name = COALESCE(?, display_name), first_pw = ?, org_site = ?, org_grade = ?, org_duty = ?, org_dept = ?,
@@ -524,6 +561,7 @@ function attach(app, db) {
     org_units: ['id', 'code', 'name', 'level', 'type', 'parent_id', 'manager_id', 'status', 'agency_id'],
     agents: ['id', 'emp_no', 'name', 'phone', 'org_unit_id', 'position', 'status', 'planner_code', 'agency_id'],
     system_agencies: ['id', 'name', 'kind', 'root_unit_id', 'agent_id', 'admin_user_id'],
+    org_empno_managers: ['agency_id', 'user_id'], // 사번 담당자 (사장님 2026-12-18 · core/login-rename 이 봄)
   };
   const SYNC_SETTINGS = ['company_agency_id', 'company_name', 'split_from'];
 
@@ -608,7 +646,7 @@ function attach(app, db) {
     if (String(next) === String(req.user.login_id).replace(/^\d{4}-/, '') || String(next) === String(req.user.login_id)) throw err(400, '사번(아이디)과 다른 비밀번호를 정하세요');
     // 🗂 장부 하나: 이 PC 에서 바꾸면 웹 장부에서 먼저 바꿈 (사장님 2026-12-15) · 웹에 못 닿으면 이 PC 만 바뀌고, 다음에 웹에 닿는 로그인 때 웹 값으로 다시 맞춰짐
     if (LG.켜짐() && !viaSocial) {
-      const w = await LG.바꾸기(req.user.login_id, String(current || ''), String(next)).catch(() => null);
+      const w = await 장부바꾸기(req.user, String(current || ''), String(next));
       if (w && !w.ok) throw err(400, w.error || '지금 비밀번호가 맞지 않습니다');
     }
     db.prepare(`UPDATE auth_users SET password_hash = ?, must_change_pw = 0, first_pw = 0, failed_count = 0, locked_until = NULL, pw_changed_at = datetime('now','localtime'),
@@ -718,6 +756,21 @@ function attach(app, db) {
     if (!(req.user.agencyAgentIds || []).includes(Number(agentId))) throw err(400, '없는 FC입니다');
   };
 
+  // 사번 = 아이디 함께 바꾸기 (사장님 2026-12-18 · 그 대리점 대표 · 개발자 · 사번 담당자, 그리고 10001은 고른 대리점만 · core/login-rename)
+  //   { changes: [{ agent_id | user_id, emp_no }], agency_id?(10001이 고른 대리점), dry_run? } → { changes: [{ user_id, agent_id, before, after, first_pw }], first_pw_count, no_account }
+  //   스텝이 사번과 묶어서 부름. 쿠키를 못 싣는 웹 스텝은 X-Clo-Secret(aud=step) + by_user_id
+  r.post('/users/rename', awrap(async (req) => {
+    const b = req.body || {};
+    const by = req.user ? req.user.id : b.by_user_id && 서버비밀(req, 'step') ? Number(b.by_user_id) : null;
+    if (!by) throw err(401, '로그인이 필요합니다');
+    const opt = { owner: LR.current().owner_id, 대표인가, agency_id: b.agency_id };
+    if (b.dry_run) return RN.plan(db, by, b.changes, opt);
+    const out = await RN.apply(db, by, b.changes, opt);
+    const 나 = db.prepare('SELECT login_id FROM auth_users WHERE id = ?').get(by);
+    log(나.login_id, by, true, `login_rename:${out.changes.length}`, req.ip || '');
+    return out;
+  }));
+
   r.get('/users', ...admin, awrap((req) => { const sc = userScope(req); return db.prepare(`${USER_SQL} WHERE ${sc.sql} ORDER BY u.active DESC, u.role, u.login_id`).all(...sc.args); }));
 
   // { login_id, role, agent_id?, display_name?, password? } — password 를 비우면 임시 비밀번호를 만들어 한 번만 돌려준다
@@ -735,6 +788,7 @@ function attach(app, db) {
     const 사번 = String(b.login_id);
     if (b.role !== ROLES.CLO && agency_id) b.login_id = 코드붙이기(b.login_id, agency_id);   // 대리점 계정 = '코드-사번' (코드 있을 때만 · 클로 계정은 그대로)
     if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(b.login_id)) throw err(400, '이미 있는 아이디입니다');
+    if (RN.taken(db, b.login_id)) throw err(400, '다른 사람이 예전에 쓰던 아이디라 다시 쓸 수 없어요');
     // 직원 등록(창고 31 · 2026-12-11 사장님): first_pw_is_id → 처음 비밀번호 = 아이디 · 첫 로그인 직후 바꿔야만 씀
     const 처음아이디 = 사번 !== LR.current().owner_id;   // 처음 비밀번호 = 사번 · 어떤 경우라도 (사장님 결정 2026-12-17) · 사장님 아이디만 빼고
     let temp = null, password = 처음아이디 ? 사번 : b.password;   // 처음 비밀번호 = 화면에 보이는 사번(코드 앞붙임 전)

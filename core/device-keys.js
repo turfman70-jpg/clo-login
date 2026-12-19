@@ -90,7 +90,7 @@ function use(db, token, block) {
   else { // DB에 없음(서버가 다시 켜짐) → 서명으로 확인하고 다시 적어 둠
     const p = readSigned(t);
     if (!p) fail(401, '기억한 로그인 정보가 없습니다. 다시 로그인해 주세요');
-    const row = db.prepare('SELECT id FROM auth_users WHERE login_id = ?').get(p.l);
+    const row = db.prepare('SELECT id FROM auth_users WHERE login_id = ?').get(p.l) || require('./login-rename').now(db, p.l); // 사번이 바뀐 사람의 예전 기억도 이어짐 (2026-12-18)
     u = row && userOf(db, row.id);
     if (u) {
       const r = db.prepare("INSERT INTO auth_devices (user_id, name, token_hash, pw_sig, last_used_at, expires_at) VALUES (?, ?, ?, '', datetime('now','localtime'), datetime('now','localtime', ?))")

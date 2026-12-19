@@ -280,7 +280,7 @@ function createAgencyAdmin(db, by, o = {}) {
   if (role !== ROLES.ADMIN && role !== ROLES.MANAGER) throw err(400, '맨 위 관리자 역할은 본사관리자(법인) 또는 조직장(개인)입니다');
   const login = String(o.login_id || '');
   if (!/^[A-Za-z0-9._-]{3,40}$/.test(login)) throw err(400, '아이디는 영문 · 숫자 · ._- 3~40자입니다');
-  if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(login)) throw err(409, '이미 있는 아이디입니다');
+  if (db.prepare(`SELECT id FROM auth_users WHERE login_id = ?`).get(login) || require('./login-rename').taken(db, login)) throw err(409, '이미 있는 아이디입니다');
   const agentId = o.agent_id == null || o.agent_id === '' ? null : Number(o.agent_id);
   if (role === ROLES.MANAGER && !agentId) throw err(400, '개인 설계사 관리자 계정은 FC를 연결해야 합니다');
   if (agentId && !db.prepare(`SELECT id FROM agents WHERE id = ?`).get(agentId)) throw err(400, '없는 FC입니다');
